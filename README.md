@@ -86,6 +86,10 @@ can be reviewed, aligned or not; reload the page to pick up new recordings.
 - The orange bar marks the line the aligner heard, and each line shows its
   offset from the aligned start, green within 0.2s. Versions are ordered by
   their share of these near-exact lines.
+- Each version shows how its timings differ from the version shown: lines are
+  paired by text, ignoring case and punctuation, and it lists the median
+  start-time difference and how many lines pair up. Near-copies read as
+  "same timings as shown" or a Δ of a few hundredths of a second.
 - Switching versions keeps the audio playing, so you can compare them on the
   same passage. Marking a version not good dims it and moves to the next one
   still in the running; a marked version can't be accepted until unmarked, and
