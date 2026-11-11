@@ -1,7 +1,9 @@
-"""Check LRC line timings against the audio with vocal separation and forced alignment.
+"""Align LRC lyrics to the audio with vocal separation and forced alignment.
 
 The aligner sees only the lyric text, never the LRC timestamps, so agreement
-between its line starts and the LRC's is independent evidence the timing is right.
+between its line starts and the LRC's is independent evidence the timing is
+right. It is a hint for manual review, not a verdict: it loses its place in
+sparse or held vocals, so correct LRCs routinely have runs of lines far off.
 """
 
 import math
@@ -18,11 +20,7 @@ CHUNK_S, CTX_S = 30, 2  # bound attention memory; context avoids edge effects
 _TOKEN = re.compile(r"[a-z']+")
 
 
-@dataclass
-class Thresholds:
-    line_tol_s: float = 0.5  # a line counts as on time within this
-    min_frac: float = 0.8  # share of lines that must be on time
-    max_median_s: float = 0.3  # median |offset| across lines
+NEAR_EXACT_S = 0.2  # a line within this of the aligned start counts as near-exact
 
 
 @dataclass
@@ -50,10 +48,6 @@ def metrics(
         median_signed_s=statistics.median(offs),
         score=score,
     )
-
-
-def passes(m: Metrics, th: Thresholds) -> bool:
-    return m.frac_within >= th.min_frac and m.median_abs_s <= th.max_median_s
 
 
 def pick_device(name: str = "auto") -> str:

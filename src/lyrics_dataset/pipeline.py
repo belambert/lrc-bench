@@ -7,10 +7,9 @@ from collections.abc import Iterable, Iterator
 from dataclasses import asdict
 from pathlib import Path
 
-from . import lrc, lrclib, match, spotify
+from . import decisions, lrc, lrclib, match, spotify
 from .lrclib import Record
 from .spotify import Track
-from .verify import Metrics, Thresholds, metrics, passes
 
 log = logging.getLogger("lyrics_dataset")
 
@@ -120,39 +119,23 @@ def settled(path: Path, quiet_s: float = 60.0) -> bool:
     return path.exists() and time.time() - path.stat().st_mtime >= quiet_s
 
 
-def build(data: Path, th: Thresholds) -> tuple[int, int]:
-    """Keep each track's best passing candidate; returns (kept, aligned tracks)."""
+def build(data: Path) -> tuple[int, int]:
+    """Write the versions accepted in review; returns (accepted, reviewed)."""
     cands = {r["track"]["id"]: r for r in read(data / CANDIDATES)}
+    dec = decisions.latest(data)
     rows = []
-    aligned = list(read(data / ALIGNMENTS))
-    for a in aligned:
-        c = cands[a["track_id"]]
-        if best := pick(
-            Track(**c["track"]), [Record(**d) for d in c["candidates"]], a, th
-        ):
-            rows.append(best)
-    write(data / DATASET, rows)
-    return len(rows), len(aligned)
-
-
-def pick(t: Track, recs: list[Record], a: dict, th: Thresholds) -> dict | None:
-    by_id = {r.id: r for r in recs}
-    best: tuple[Metrics, dict] | None = None
-    for res in a["candidates"]:
-        r = by_id[res["lrclib_id"]]
-        lines = lrc.parse(r.synced or "", t.duration_ms / 1000)
-        m = metrics(lines, res["aligned"], res["score"], th.line_tol_s)
-        if not passes(m, th):
+    for tid, lid in dec.items():
+        if lid is None:
             continue
-        if best is None or (m.frac_within, -m.median_abs_s) > (
-            best[0].frac_within,
-            -best[0].median_abs_s,
-        ):
-            best = (m, row(t, r, lines, res["aligned"], m))
-    return best[1] if best else None
+        c = cands[tid]
+        r = next(Record(**d) for d in c["candidates"] if d["id"] == lid)
+        rows.append(row(Track(**c["track"]), r))
+    write(data / DATASET, rows)
+    return len(rows), len(dec)
 
 
-def row(t: Track, r: Record, lines: list[lrc.Line], aligned: list, m: Metrics) -> dict:
+def row(t: Track, r: Record) -> dict:
+    lines = lrc.parse(r.synced or "", t.duration_ms / 1000)
     return {
         "spotify_track_id": t.id,
         "title": t.title,
@@ -164,14 +147,7 @@ def row(t: Track, r: Record, lines: list[lrc.Line], aligned: list, m: Metrics) -
         "lrclib_album_name": r.album_name,
         "lrclib_duration_s": r.duration,
         "synced_lyrics": r.synced,
-        "lines": [
-            {"start": l.start, "end": l.end, "text": l.text, "aligned_start": s}
-            for l, s in zip(lines, aligned)
-        ],
-        "frac_within": m.frac_within,
-        "median_abs_offset_s": m.median_abs_s,
-        "median_offset_s": m.median_signed_s,
-        "align_score": m.score,
+        "lines": [{"start": l.start, "end": l.end, "text": l.text} for l in lines],
     }
 
 
