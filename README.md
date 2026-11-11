@@ -29,20 +29,22 @@ lyrics whose line timings have been checked against the actual Spotify audio.
    (text romanized with uroman). The aligner sees only the words, never the LRC
    timestamps, so its line starts are an independent measurement. Results go to
    `alignments.jsonl` and the step resumes where it left off.
-5. **build**: compares each line's LRC start with its aligned start and keeps
-   the best candidate that passes the thresholds below. It runs on the stored
-   alignments, so you can tune thresholds without re-aligning.
+5. **build**: compares each line's LRC start with its aligned start, picks the
+   version with the most near-exact lines, and keeps the track if that version
+   passes the threshold below. It runs on the stored alignments, so you can
+   tune thresholds without re-aligning.
 6. **push**: uploads `dataset.jsonl` to the Hub as a private dataset by
    default.
 
-| Threshold      | Default | Meaning                                         |
-|----------------|---------|-------------------------------------------------|
-| `--line-tol`   | 0.5s    | A line is on time if its offset is within this  |
-| `--min-frac`   | 0.8     | Share of all lines that must be on time         |
-| `--max-median` | 0.3s    | Maximum median absolute offset across lines     |
+| Threshold    | Default | Meaning                                    |
+|--------------|---------|--------------------------------------------|
+| `--line-tol` | 0.2s    | A line is near-exact within this offset    |
+| `--min-frac` | 0.5     | Share of all lines that must be near-exact |
 
-Lines the aligner can't place count as misses. The median check rejects LRCs
-with a consistent lag even when every line falls inside `--line-tol`.
+Lines far off are ignored rather than penalized: the aligner loses its place
+in sparse or held vocals, so a correct LRC can still have a run of lines
+seconds off. An LRC with genuinely shifted timing has few near-exact lines
+anywhere, so it still fails.
 
 ## Setup
 

@@ -67,12 +67,15 @@ def align(
 @app.command()
 def build(
     data: Data = DATA,
-    line_tol: float = Thresholds.line_tol_s,
-    min_frac: float = Thresholds.min_frac,
-    max_median: float = Thresholds.max_median_s,
+    line_tol: Annotated[
+        float, typer.Option(help="A line is near-exact within this, seconds.")
+    ] = Thresholds.line_tol_s,
+    min_frac: Annotated[
+        float, typer.Option(help="Share of lines that must be near-exact.")
+    ] = Thresholds.min_frac,
 ) -> None:
-    """Keep each track's best candidate whose LRC timings agree with the alignment."""
-    kept, total = pipeline.build(data, Thresholds(line_tol, min_frac, max_median))
+    """Keep each track's version with the most near-exact lines, if it has enough."""
+    kept, total = pipeline.build(data, Thresholds(line_tol, min_frac))
     typer.echo(f"{kept}/{total} aligned tracks verified → {data / pipeline.DATASET}")
 
 

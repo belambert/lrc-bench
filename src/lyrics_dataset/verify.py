@@ -20,9 +20,15 @@ _TOKEN = re.compile(r"[a-z']+")
 
 @dataclass
 class Thresholds:
-    line_tol_s: float = 0.5  # a line counts as on time within this
-    min_frac: float = 0.8  # share of lines that must be on time
-    max_median_s: float = 0.3  # median |offset| across lines
+    """A track passes when enough lines land near-exactly where the aligner heard them.
+
+    Lines far off are expected (the aligner loses its place in sparse or held
+    vocals) and are simply not counted; a genuinely shifted LRC has few
+    near-exact lines anywhere, so it still fails.
+    """
+
+    line_tol_s: float = 0.2  # a line is near-exact within this
+    min_frac: float = 0.5  # share of all lines that must be near-exact
 
 
 @dataclass
@@ -53,7 +59,7 @@ def metrics(
 
 
 def passes(m: Metrics, th: Thresholds) -> bool:
-    return m.frac_within >= th.min_frac and m.median_abs_s <= th.max_median_s
+    return m.frac_within >= th.min_frac
 
 
 def pick_device(name: str = "auto") -> str:
