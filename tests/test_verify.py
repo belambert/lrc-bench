@@ -22,3 +22,18 @@ def test_passes_rejects_systematic_offset():
 def test_metrics_nothing_aligned():
     m = metrics(LINES, [None] * 10, 0.0, tol=0.5)
     assert m.frac_within == 0 and not passes(m, Thresholds())
+
+
+def test_settled_skips_fresh_files(tmp_path):
+    import os
+    import time
+
+    from lyrics_dataset.pipeline import settled
+
+    f = tmp_path / "a.flac"
+    assert not settled(f)
+    f.write_bytes(b"x")
+    assert not settled(f)
+    old = time.time() - 120
+    os.utime(f, (old, old))
+    assert settled(f)

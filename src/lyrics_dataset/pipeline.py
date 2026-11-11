@@ -96,7 +96,7 @@ def align(data: Path, audio: Path, device: str) -> tuple[int, int]:
         for r in read(data / CANDIDATES)
         if r["candidates"] and r["track"]["id"] not in done
     ]
-    have = [r for r in todo if (audio / f"{r['track']['id']}.flac").exists()]
+    have = [r for r in todo if settled(audio / f"{r['track']['id']}.flac")]
     if not have:
         return 0, len(todo)
 
@@ -113,6 +113,11 @@ def align(data: Path, audio: Path, device: str) -> tuple[int, int]:
         append(out, {"track_id": t.id, "candidates": res})
         log.info("[%d/%d] aligned %s", n, len(have), t.title)
     return len(have), len(todo) - len(have)
+
+
+def settled(path: Path, quiet_s: float = 60.0) -> bool:
+    """The file exists and hasn't changed lately; spt-dl encodes in place while recording."""
+    return path.exists() and time.time() - path.stat().st_mtime >= quiet_s
 
 
 def build(data: Path, th: Thresholds) -> tuple[int, int]:
