@@ -1,0 +1,157 @@
+"""Check LRC line timings against the audio with vocal separation and forced alignment.
+
+The aligner sees only the lyric text, never the LRC timestamps, so agreement
+between its line starts and the LRC's is independent evidence the timing is right.
+"""
+
+import math
+import re
+import statistics
+from dataclasses import dataclass
+from pathlib import Path
+
+from .lrc import Line
+
+SR = 16_000
+HOP = 320  # MMS wav2vec2 frame stride: 20 ms
+CHUNK_S, CTX_S = 30, 2  # bound attention memory; context avoids edge effects
+_TOKEN = re.compile(r"[a-z']+")
+
+
+@dataclass
+class Thresholds:
+    line_tol_s: float = 0.5  # a line counts as on time within this
+    min_frac: float = 0.8  # share of lines that must be on time
+    max_median_s: float = 0.3  # median |offset| across lines
+
+
+@dataclass
+class Metrics:
+    n_lines: int
+    n_aligned: int
+    frac_within: float
+    median_abs_s: float
+    median_signed_s: float  # positive: aligner hears the line later than the LRC says
+    score: float  # mean aligner token probability
+
+
+def metrics(
+    lines: list[Line], aligned: list[float | None], score: float, tol: float
+) -> Metrics:
+    offs = [a - l.start for l, a in zip(lines, aligned) if a is not None]
+    if not offs:
+        return Metrics(len(lines), 0, 0.0, math.inf, math.inf, score)
+    return Metrics(
+        n_lines=len(lines),
+        n_aligned=len(offs),
+        # unalignable lines count against the track
+        frac_within=sum(abs(o) <= tol for o in offs) / len(lines),
+        median_abs_s=statistics.median(abs(o) for o in offs),
+        median_signed_s=statistics.median(offs),
+        score=score,
+    )
+
+
+def passes(m: Metrics, th: Thresholds) -> bool:
+    return m.frac_within >= th.min_frac and m.median_abs_s <= th.max_median_s
+
+
+def pick_device(name: str = "auto") -> str:
+    import torch
+
+    if name != "auto":
+        return name
+    if torch.cuda.is_available():
+        return "cuda"
+    return "mps" if torch.backends.mps.is_available() else "cpu"
+
+
+class Aligner:
+    """Holds the separation and alignment models; reuse across tracks."""
+
+    def __init__(self, device: str = "auto"):
+        import torchaudio
+        import uroman
+        from demucs.pretrained import get_model
+
+        self.device = pick_device(device)
+        self.sep = get_model("htdemucs").to(self.device).eval()
+        bundle = torchaudio.pipelines.MMS_FA
+        self.model = bundle.get_model(with_star=True).to(self.device).eval()
+        self.dict = bundle.get_dict(star="*")
+        self.align_fn = bundle.get_aligner()
+        self.rom = uroman.Uroman()
+
+    def vocals(self, path: Path):
+        """Isolated vocals as a 16 kHz mono tensor."""
+        import soundfile as sf
+        import torch
+        import torchaudio.functional as F
+        from demucs.apply import apply_model
+
+        audio, sr = sf.read(path, dtype="float32", always_2d=True)
+        mix = torch.from_numpy(audio.T)
+        if sr != self.sep.samplerate:
+            mix = F.resample(mix, sr, self.sep.samplerate)
+
+        # demucs expects normalized input; undo it on the way out
+        ref = mix.mean(0)
+        mean, std = ref.mean(), ref.std() + 1e-8
+        with torch.inference_mode():
+            stems = apply_model(
+                self.sep, ((mix - mean) / std)[None], device=self.device
+            )
+        voc = stems[0, self.sep.sources.index("vocals")] * std + mean
+        return F.resample(voc.mean(0), self.sep.samplerate, SR)
+
+    def align(self, wav, lines: list[Line]) -> tuple[list[float | None], float]:
+        """Return each line's aligned start (None if it has no alignable text) and a score."""
+        import torch
+
+        words = [self.words(l.text) for l in lines]
+        # a star between lines absorbs ad-libs, backing vocals, and instrumental gaps
+        seq: list[list[int]] = [[self.dict["*"]]]
+        owner: list[int | None] = [None]
+        for i, ws in enumerate(words):
+            for w in ws:
+                seq.append([self.dict[c] for c in w])
+                owner.append(i)
+            seq.append([self.dict["*"]])
+            owner.append(None)
+        if len(seq) == 1:
+            return [None] * len(lines), 0.0
+
+        emission = self.emission(wav)
+        n_tok = sum(len(s) for s in seq)
+        if emission.size(0) < n_tok:
+            return [None] * len(lines), 0.0
+        spans = self.align_fn(emission, seq)
+
+        starts: list[float | None] = [None] * len(lines)
+        num = den = 0.0
+        for i, ws in zip(owner, spans):
+            if i is None:
+                continue
+            if starts[i] is None:
+                starts[i] = ws[0].start * HOP / SR
+            for s in ws:
+                num += s.score * (s.end - s.start)
+                den += s.end - s.start
+        return starts, num / den if den else 0.0
+
+    def words(self, text: str) -> list[str]:
+        return _TOKEN.findall(self.rom.romanize_string(text).lower())
+
+    def emission(self, wav):
+        """Log-probs per 20 ms frame, computed in overlapping chunks; returned on cpu."""
+        import torch
+
+        chunk, ctx, out = CHUNK_S * SR, CTX_S * SR, []
+        with torch.inference_mode():
+            for s in range(0, wav.numel(), chunk):
+                a, b = max(0, s - ctx), min(wav.numel(), s + chunk + ctx)
+                em, _ = self.model(wav[a:b][None].to(self.device))
+                f0 = (s - a) // HOP
+                n = math.ceil((min(s + chunk, wav.numel()) - s) / HOP)
+                out.append(em[0, f0 : f0 + n].float().cpu())
+        return torch.cat(out)

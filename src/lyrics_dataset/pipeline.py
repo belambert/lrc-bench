@@ -1,0 +1,185 @@
+"""Pipeline stages; each reads and writes JSONL in a data directory so runs resume."""
+
+import json
+import logging
+import time
+from collections.abc import Iterable, Iterator
+from dataclasses import asdict
+from pathlib import Path
+
+from . import lrc, lrclib, match, spotify
+from .lrclib import Record
+from .spotify import Track
+from .verify import Metrics, Thresholds, metrics, passes
+
+log = logging.getLogger("lyrics_dataset")
+
+TRACKS, CANDIDATES, ALIGNMENTS, DATASET = (
+    "tracks.jsonl",
+    "candidates.jsonl",
+    "alignments.jsonl",
+    "dataset.jsonl",
+)
+
+
+def fetch_tracks(playlist: str, data: Path) -> int:
+    tracks = spotify.playlist_tracks(playlist)
+    write(data / TRACKS, (asdict(t) for t in tracks))
+    return len(tracks)
+
+
+def find_candidates(data: Path, tol_s: float, pause_s: float = 0.2) -> tuple[int, int]:
+    """Search LRCLIB per track; returns (tracks with candidates, total tracks)."""
+    rows = []
+    for t in map(lambda d: Track(**d), read(data / TRACKS)):
+        cands = match.candidates(t, lrclib.search(t.title, t.artists[0]), tol_s)
+        rows.append({"track": asdict(t), "candidates": [asdict(c) for c in cands]})
+        time.sleep(pause_s)  # be polite to a free api
+    write(data / CANDIDATES, rows)
+    return sum(bool(r["candidates"]) for r in rows), len(rows)
+
+
+def wanted(data: Path) -> list[str]:
+    """Track IDs with at least one candidate; only these are worth recording."""
+    return [r["track"]["id"] for r in read(data / CANDIDATES) if r["candidates"]]
+
+
+def record(data: Path, audio: Path, retries: int = 1) -> tuple[int, list[str]]:
+    """Record wanted tracks with spt-dl; returns (recorded, failed IDs)."""
+    from spt_dl import Client, Incomplete, Unavailable
+
+    client = Client()
+    client.preflight()
+    ok, failed = 0, []
+    ids = wanted(data)
+    for n, tid in enumerate(ids, 1):
+        for attempt in range(retries + 1):
+            try:
+                client.record(tid, out_dir=audio)
+                ok += 1
+                break
+            except Unavailable as e:
+                log.warning("[%d/%d] %s unavailable: %s", n, len(ids), tid, e)
+                failed.append(tid)
+                break
+            except Incomplete as e:
+                log.warning(
+                    "[%d/%d] %s incomplete (try %d): %s",
+                    n,
+                    len(ids),
+                    tid,
+                    attempt + 1,
+                    e,
+                )
+        else:
+            failed.append(tid)
+    return ok, failed
+
+
+def align(data: Path, audio: Path, device: str) -> tuple[int, int]:
+    """Align every candidate of each recorded track; returns (aligned now, missing audio)."""
+    from .verify import Aligner
+
+    out = data / ALIGNMENTS
+    done = {r["track_id"] for r in read(out)} if out.exists() else set()
+    todo = [
+        r
+        for r in read(data / CANDIDATES)
+        if r["candidates"] and r["track"]["id"] not in done
+    ]
+    have = [r for r in todo if (audio / f"{r['track']['id']}.flac").exists()]
+    if not have:
+        return 0, len(todo)
+
+    al = Aligner(device)
+    for n, r in enumerate(have, 1):
+        t = Track(**r["track"])
+        wav = al.vocals(audio / f"{t.id}.flac")
+        res = []
+        for c in map(lambda d: Record(**d), r["candidates"]):
+            starts, score = al.align(
+                wav, lrc.parse(c.synced or "", t.duration_ms / 1000)
+            )
+            res.append({"lrclib_id": c.id, "aligned": starts, "score": score})
+        append(out, {"track_id": t.id, "candidates": res})
+        log.info("[%d/%d] aligned %s", n, len(have), t.title)
+    return len(have), len(todo) - len(have)
+
+
+def build(data: Path, th: Thresholds) -> tuple[int, int]:
+    """Keep each track's best passing candidate; returns (kept, aligned tracks)."""
+    cands = {r["track"]["id"]: r for r in read(data / CANDIDATES)}
+    rows = []
+    aligned = list(read(data / ALIGNMENTS))
+    for a in aligned:
+        c = cands[a["track_id"]]
+        if best := pick(
+            Track(**c["track"]), [Record(**d) for d in c["candidates"]], a, th
+        ):
+            rows.append(best)
+    write(data / DATASET, rows)
+    return len(rows), len(aligned)
+
+
+def pick(t: Track, recs: list[Record], a: dict, th: Thresholds) -> dict | None:
+    by_id = {r.id: r for r in recs}
+    best: tuple[Metrics, dict] | None = None
+    for res in a["candidates"]:
+        r = by_id[res["lrclib_id"]]
+        lines = lrc.parse(r.synced or "", t.duration_ms / 1000)
+        m = metrics(lines, res["aligned"], res["score"], th.line_tol_s)
+        if not passes(m, th):
+            continue
+        if best is None or (m.frac_within, -m.median_abs_s) > (
+            best[0].frac_within,
+            -best[0].median_abs_s,
+        ):
+            best = (m, row(t, r, lines, res["aligned"], m))
+    return best[1] if best else None
+
+
+def row(t: Track, r: Record, lines: list[lrc.Line], aligned: list, m: Metrics) -> dict:
+    return {
+        "spotify_track_id": t.id,
+        "title": t.title,
+        "artists": t.artists,
+        "duration_ms": t.duration_ms,
+        "lrclib_id": r.id,
+        "lrclib_track_name": r.track_name,
+        "lrclib_artist_name": r.artist_name,
+        "lrclib_album_name": r.album_name,
+        "lrclib_duration_s": r.duration,
+        "synced_lyrics": r.synced,
+        "lines": [
+            {"start": l.start, "end": l.end, "text": l.text, "aligned_start": s}
+            for l, s in zip(lines, aligned)
+        ],
+        "frac_within": m.frac_within,
+        "median_abs_offset_s": m.median_abs_s,
+        "median_offset_s": m.median_signed_s,
+        "align_score": m.score,
+    }
+
+
+def push(data: Path, repo: str, private: bool) -> int:
+    from datasets import Dataset
+
+    rows = list(read(data / DATASET))
+    Dataset.from_list(rows).push_to_hub(repo, private=private)
+    return len(rows)
+
+
+def read(path: Path) -> Iterator[dict]:
+    with open(path) as f:
+        yield from (json.loads(l) for l in f if l.strip())
+
+
+def write(path: Path, rows: Iterable[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w") as f:
+        f.writelines(json.dumps(r) + "\n" for r in rows)
+
+
+def append(path: Path, r: dict) -> None:
+    with open(path, "a") as f:
+        f.write(json.dumps(r) + "\n")

@@ -8,3 +8,8 @@ wheels/
 
 # Virtual environments
 .venv
+
+# pipeline outputs
+data/
+.cache/
+uv.lock
