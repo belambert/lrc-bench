@@ -74,6 +74,12 @@ Give each playlist its own `--data` directory, such as
 `data/<playlist-id>`, because `tracks` overwrites that directory's track
 list. All playlists share the recording cache.
 
+Each playlist's `decisions.jsonl` and `marks.jsonl` are committed to git: they
+are the only hand-made state and hold only IDs. Everything else under `data/`
+is ignored, since it can be regenerated and the candidate and dataset files
+contain copyrighted lyrics. To rebuild a reviewed playlist elsewhere, run
+`tracks` and `match` for it, then `build`.
+
 ## Reviewing
 
 `review` starts a server on `127.0.0.1:8765` and opens it in the browser. It
