@@ -44,14 +44,16 @@ def wanted(data: Path) -> list[str]:
     return [r["track"]["id"] for r in read(data / CANDIDATES) if r["candidates"]]
 
 
-def record(data: Path, audio: Path, retries: int = 1) -> tuple[int, list[str]]:
+def record(
+    data: Path, audio: Path, retries: int = 1, limit: int | None = None
+) -> tuple[int, list[str]]:
     """Record wanted tracks with spt-dl; returns (recorded, failed IDs)."""
     from spt_dl import Client, Incomplete, Unavailable
 
     client = Client()
     client.preflight()
     ok, failed = 0, []
-    ids = wanted(data)
+    ids = wanted(data)[:limit]
     for n, tid in enumerate(ids, 1):
         for attempt in range(retries + 1):
             try:
