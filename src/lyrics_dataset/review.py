@@ -39,16 +39,26 @@ def serve(data: Path, audio: Path, port: int = 8765, open_browser: bool = True) 
                 self.send_error(HTTPStatus.NOT_FOUND)
 
         def do_POST(self) -> None:
-            if urlparse(self.path).path != "/api/decision":
+            path = urlparse(self.path).path
+            if path not in ("/api/decision", "/api/mark"):
                 return self.send_error(HTTPStatus.NOT_FOUND)
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             tid, lid = body["track_id"], body["lrclib_id"]
             known = candidate_ids(data)
-            if tid not in known or (lid is not None and lid not in known[tid]):
+            # a decision may be None (no version good); a mark always names one
+            ok_none = path == "/api/decision" and lid is None
+            if tid not in known or not (ok_none or lid in known[tid]):
                 return self.send_error(
                     HTTPStatus.BAD_REQUEST, "unknown track or version"
                 )
-            decisions.record(data, tid, lid)
+            if path == "/api/decision":
+                decisions.record(data, tid, lid)
+            elif body["bad"] and decisions.latest(data).get(tid) == lid:
+                return self.send_error(
+                    HTTPStatus.CONFLICT, "that version is the accepted one"
+                )
+            else:
+                decisions.mark(data, tid, lid, bool(body["bad"]))
             self.send_json({"ok": True})
 
         def send(self, body: bytes, ctype: str) -> None:
@@ -105,7 +115,7 @@ def serve(data: Path, audio: Path, port: int = 8765, open_browser: bool = True) 
 def payload(data: Path, audio: Path) -> list[dict]:
     """Every recorded track with candidates, its versions, alignment hints, and status."""
     aligned = alignments(data)
-    dec = decisions.latest(data)
+    dec, bad = decisions.latest(data), decisions.bad_versions(data)
     out = []
     for r in pipeline.read(data / pipeline.CANDIDATES):
         t = r["track"]
@@ -114,6 +124,7 @@ def payload(data: Path, audio: Path) -> list[dict]:
         dur = t["duration_ms"] / 1000
         versions = [
             version(c, dur, aligned.get(t["id"], {}).get(c["id"]))
+            | {"bad": c["id"] in bad.get(t["id"], set())}
             for c in r["candidates"]
         ]
         # best aligner agreement first; unaligned versions keep LRCLIB's order

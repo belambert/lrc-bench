@@ -112,3 +112,18 @@ def test_payload_works_without_alignments(data):
 )
 def test_byte_range(header, expected):
     assert review.byte_range(header, 100) == expected
+
+
+def test_marks_latest_wins(tmp_path):
+    assert decisions.bad_versions(tmp_path) == {}
+    decisions.mark(tmp_path, TID, 1, True)
+    decisions.mark(tmp_path, TID, 2, True)
+    decisions.mark(tmp_path, TID, 1, False)
+    assert decisions.bad_versions(tmp_path) == {TID: {2}}
+
+
+def test_payload_reports_bad_versions(data):
+    d, audio = data
+    decisions.mark(d, TID, 2, True)
+    (t,) = review.payload(d, audio)
+    assert {v["id"]: v["bad"] for v in t["versions"]} == {1: False, 2: True}

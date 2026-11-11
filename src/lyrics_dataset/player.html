@@ -40,6 +40,8 @@ audio { width:100%; margin-top:10px; display:block }
 .v .k { font-variant-numeric:tabular-nums; color:var(--muted); font-size:13px }
 .v .meta { color:var(--muted); font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .v .chosen { color:var(--ok); font-size:13px; font-weight:600 }
+.v.bad { opacity:.55 } .v.bad .chosen { color:var(--bad) }
+button:disabled { opacity:.45; cursor:not-allowed }
 .actions { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap }
 button { font:inherit; padding:7px 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer }
 button:hover { background:var(--hover) }
@@ -125,6 +127,7 @@ function select(i, play) {
   const t = T[i];
   history.replaceState(null, "", "#" + t.id);
   ver = Math.max(0, t.versions.findIndex(v => v.id === t.choice));
+  if (t.choice === null) ver = Math.max(0, t.versions.findIndex(v => !v.bad));
   audio.src = `/audio/${t.id}.flac`;
   if (play) {
     // skip the intro: start just before the first lyric line
@@ -145,23 +148,45 @@ function renderTop() {
       <span class="pill ${t.status}">${status}</span></div>
     <div id="audiobox"></div>
     <div class="versions">${t.versions.map((v, k) => `
-      <div class="v${k === ver ? " sel" : ""}" data-k="${k}">
+      <div class="v${k === ver ? " sel" : ""}${v.bad ? " bad" : ""}" data-k="${k}">
         <span class="k">${many ? `<kbd>${k + 1}</kbd> ` : ""}Version ${k + 1}</span>
         <span class="meta">${pct(v)} · ${v.lines.length} lines${v.album ? " · " + esc(v.album) : ""}</span>
-        <span class="chosen">${t.choice === v.id ? "✓ chosen" : ""}</span>
+        <span class="chosen">${t.choice === v.id ? "✓ chosen" : v.bad ? "✗ Not good" : ""}</span>
       </div>`).join("")}</div>
     <div class="actions">${many
-      ? `<button class="primary" id="yes">Use version ${ver + 1} <kbd>Enter</kbd></button><button id="no">None are good <kbd>X</kbd></button>`
+      ? `<button class="primary" id="yes"${shown().bad ? " disabled title=\"Unmark it first (B)\"" : ""}>Use version ${ver + 1} <kbd>Enter</kbd></button>
+         <button id="mark"${t.choice === shown().id ? " disabled title=\"This is the chosen version\"" : ""}>${shown().bad ? "Unmark" : "Mark not good"} <kbd>B</kbd></button>
+         <button id="no">None are good <kbd>X</kbd></button>`
       : `<button class="primary" id="yes">Good <kbd>Enter</kbd></button><button id="no">Not good <kbd>X</kbd></button>`}
       <button id="skip">Next <kbd>N</kbd></button></div>
     <p class="help"><span class="swatch" style="background:var(--now)"></span> highlight = where the lyrics file says the singing is ·
       <span class="swatch" style="background:var(--heard)"></span> orange bar = where the aligner heard it ·
-      <kbd>Space</kbd> play/pause · <kbd>←</kbd><kbd>→</kbd> 5s · ${many ? "<kbd>1</kbd>–<kbd>9</kbd> compare versions · " : ""}<kbd>P</kbd> previous · click a line to jump to it</p>`;
+      <kbd>Space</kbd> play/pause · <kbd>←</kbd><kbd>→</kbd> 5s · ${many ? "<kbd>1</kbd>–<kbd>9</kbd> compare versions · <kbd>B</kbd> mark/unmark not good · " : ""}<kbd>P</kbd> previous · click a line to jump to it</p>`;
   $("audiobox").append(audio);
   document.querySelectorAll(".v").forEach(el => el.onclick = () => setVersion(+el.dataset.k));
-  $("yes").onclick = () => decide(t.versions[ver].id);
+  $("yes").onclick = accept;
   $("no").onclick = () => decide(null);
+  if (many) $("mark").onclick = toggleBad;
   $("skip").onclick = () => select((cur + 1) % T.length, true);
+}
+
+const shown = () => T[cur].versions[ver];
+
+function accept() {
+  if (shown().bad) return;  // marked not good: unmark before accepting
+  decide(shown().id);
+}
+
+async function toggleBad() {
+  const t = T[cur], v = shown();
+  if (t.versions.length < 2 || t.choice === v.id) return;
+  const r = await fetch("/api/mark", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ track_id: t.id, lrclib_id: v.id, bad: !v.bad }) });
+  if (!r.ok) { alert(`Saving failed: ${r.status} ${r.statusText}`); return; }
+  v.bad = !v.bad;
+  // after marking, show the next version still in the running; playback continues
+  const n = t.versions.length, next = [...Array(n).keys()].map(k => (ver + k) % n).find(k => !t.versions[k].bad);
+  if (v.bad && next !== undefined) setVersion(next); else renderTop();
 }
 
 function setVersion(k) {
@@ -211,7 +236,8 @@ document.addEventListener("keydown", e => {
   if (cur < 0 || e.metaKey || e.ctrlKey || e.altKey || ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
   const k = e.key.toLowerCase();
   if (k === " ") { e.preventDefault(); audio.paused ? audio.play() : audio.pause(); }
-  else if (k === "enter") { e.preventDefault(); decide(T[cur].versions[ver].id); }
+  else if (k === "enter") { e.preventDefault(); accept(); }
+  else if (k === "b") toggleBad();
   else if (k === "x") decide(null);
   else if (k === "n") select((cur + 1) % T.length, true);
   else if (k === "p") select((cur - 1 + T.length) % T.length, true);

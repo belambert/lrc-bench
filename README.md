@@ -35,8 +35,10 @@ become a Hugging Face dataset.
    resumes where it left off.
 5. **review**: a local page for listening to each recording with its LRCLIB
    timings. A track with one version gets **Good** or **Not good**; a track
-   with several gets **Use this version** or **None are good**. Decisions are
-   appended to `decisions.jsonl`, where each track's latest entry wins.
+   with several gets **Use this version** or **None are good**, and versions
+   can be marked **Not good** along the way to narrow the choice. Decisions are
+   appended to `decisions.jsonl` and marks to `marks.jsonl`; in both, the
+   latest entry wins. Marks don't affect the dataset.
 6. **build**: writes the accepted versions to `dataset.jsonl`.
 7. **push**: uploads `dataset.jsonl` to the Hub as a private dataset by
    default.
@@ -85,7 +87,9 @@ can be reviewed, aligned or not; reload the page to pick up new recordings.
   offset from the aligned start, green within 0.2s. Versions are ordered by
   their share of these near-exact lines.
 - Switching versions keeps the audio playing, so you can compare them on the
-  same passage. After a decision the page moves to the next unreviewed track,
+  same passage. Marking a version not good dims it and moves to the next one
+  still in the running; a marked version can't be accepted until unmarked, and
+  the accepted version can't be marked. After a decision the page moves to the next unreviewed track,
   starting just before its first line.
 
 | Key                | Action                                  |
@@ -94,6 +98,7 @@ can be reviewed, aligned or not; reload the page to pick up new recordings.
 | `1`–`9`            | Show that version                       |
 | `Enter`            | Accept the shown version (Good)         |
 | `X`                | Reject (Not good / None are good)       |
+| `B`                | Mark or unmark the shown version        |
 | `N`, `P`           | Next or previous track                  |
 | `←`, `→`           | Back or forward 5 seconds               |
 
