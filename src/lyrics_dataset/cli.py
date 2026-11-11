@@ -75,8 +75,12 @@ def review_(
 
 
 @app.command()
-def build(data: Data = DATA) -> None:
-    """Write the LRCLIB versions accepted in review to dataset.jsonl."""
+def build(
+    data: Annotated[
+        Path, typer.Option(help="Root holding playlist directories, or one of them.")
+    ] = DATA,
+) -> None:
+    """Combine every playlist's accepted LRCLIB versions into dataset.jsonl."""
     kept, total = pipeline.build(data)
     typer.echo(f"{kept} accepted of {total} reviewed → {data / pipeline.DATASET}")
 
@@ -84,10 +88,10 @@ def build(data: Data = DATA) -> None:
 @app.command()
 def push(
     repo: str,
-    data: Data = DATA,
+    data: Annotated[Path, typer.Option(help="Where build wrote dataset.jsonl.")] = DATA,
     public: Annotated[
         bool, typer.Option(help="Publish publicly (lyrics are copyrighted).")
     ] = False,
 ) -> None:
-    """Upload the built dataset to the Hugging Face Hub (private by default)."""
+    """Upload the combined dataset to the Hugging Face Hub, replacing it (private by default)."""
     typer.echo(f"pushed {pipeline.push(data, repo, private=not public)} rows to {repo}")

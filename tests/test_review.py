@@ -127,3 +127,43 @@ def test_payload_reports_bad_versions(data):
     decisions.mark(d, TID, 2, True)
     (t,) = review.payload(d, audio)
     assert {v["id"]: v["bad"] for v in t["versions"]} == {1: False, 2: True}
+
+
+def test_build_combines_playlists_latest_decision_wins(tmp_path):
+    track = lambda tid: {
+        "id": tid,
+        "title": "T",
+        "artists": ["A"],
+        "duration_ms": 10_000,
+    }
+    TID3 = "c" * 22
+    for name, tids in [("p1", [TID, TID2]), ("p2", [TID, TID3])]:
+        pipeline.write(
+            tmp_path / name / pipeline.CANDIDATES,
+            [
+                {"track": track(t), "candidates": [cand(1, LRC1), cand(2, LRC2)]}
+                for t in tids
+            ],
+        )
+    entry = lambda tid, lid, at: {"track_id": tid, "lrclib_id": lid, "at": at}
+    pipeline.write(
+        tmp_path / "p1" / decisions.DECISIONS,
+        [
+            entry(TID, 1, "2026-11-11T10:00:00+00:00"),
+            entry(TID2, None, "2026-11-11T10:01:00+00:00"),
+        ],
+    )
+    pipeline.write(
+        tmp_path / "p2" / decisions.DECISIONS,
+        [
+            entry(TID, 2, "2026-11-11T11:00:00+00:00"),  # later: overrides p1's choice
+            entry(TID3, 1, "2026-11-11T11:01:00+00:00"),
+        ],
+    )
+
+    assert pipeline.build(tmp_path) == (2, 3)  # TID2 rejected
+    rows = {
+        r["spotify_track_id"]: r["lrclib_id"]
+        for r in pipeline.read(tmp_path / pipeline.DATASET)
+    }
+    assert rows == {TID: 2, TID3: 1}

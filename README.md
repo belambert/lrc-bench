@@ -39,9 +39,11 @@ become a Hugging Face dataset.
    can be marked **Not good** along the way to narrow the choice. Decisions are
    appended to `decisions.jsonl` and marks to `marks.jsonl`; in both, the
    latest entry wins. Marks don't affect the dataset.
-6. **build**: writes the accepted versions to `dataset.jsonl`.
-7. **push**: uploads `dataset.jsonl` to the Hub as a private dataset by
-   default.
+6. **build**: combines every playlist's accepted versions under `data/` into
+   `data/dataset.jsonl`. A track reviewed in several playlists keeps its most
+   recent decision.
+7. **push**: uploads `data/dataset.jsonl` to the Hub, replacing what's there,
+   as a private dataset by default.
 
 ## Setup
 
@@ -67,6 +69,9 @@ Log in to the Hub before pushing:
     uv run lyrics-dataset review
     uv run lyrics-dataset build
     uv run lyrics-dataset push <user>/<dataset>
+
+`build` and `push` work on all playlists at once; the other stages take one
+playlist's directory with `--data data/<playlist-id>`.
 
 Intermediate files go to `data/` (`--data`) and recordings to `.cache/audio/`
 (`--audio`, spt-dl's `<track-id>.flac` cache). Every stage takes `--help`.

@@ -119,19 +119,33 @@ def settled(path: Path, quiet_s: float = 60.0) -> bool:
     return path.exists() and time.time() - path.stat().st_mtime >= quiet_s
 
 
-def build(data: Path) -> tuple[int, int]:
-    """Write the versions accepted in review; returns (accepted, reviewed)."""
-    cands = {r["track"]["id"]: r for r in read(data / CANDIDATES)}
-    dec = decisions.latest(data)
+def build(root: Path) -> tuple[int, int]:
+    """Write every playlist's accepted versions to root/dataset.jsonl.
+
+    Returns (accepted, reviewed) over unique tracks. A track reviewed in
+    several playlists keeps its most recent decision.
+    """
+    latest: dict[str, tuple[str, int | None, dict]] = {}  # tid -> (at, lid, cands)
+    for pl in playlists(root):
+        cands = {r["track"]["id"]: r for r in read(pl / CANDIDATES)}
+        for tid, (lid, at) in decisions.latest_timed(pl).items():
+            if tid not in latest or at > latest[tid][0]:
+                latest[tid] = (at, lid, cands[tid])
+
     rows = []
-    for tid, lid in dec.items():
-        if lid is None:
-            continue
-        c = cands[tid]
-        r = next(Record(**d) for d in c["candidates"] if d["id"] == lid)
-        rows.append(row(Track(**c["track"]), r))
-    write(data / DATASET, rows)
-    return len(rows), len(dec)
+    for at, lid, c in latest.values():
+        if lid is not None:
+            r = next(Record(**d) for d in c["candidates"] if d["id"] == lid)
+            rows.append(row(Track(**c["track"]), r))
+    write(root / DATASET, rows)
+    return len(rows), len(latest)
+
+
+def playlists(root: Path) -> list[Path]:
+    """Playlist data directories under root, or root itself if it is one."""
+    if (root / CANDIDATES).exists():
+        return [root]
+    return sorted(p for p in root.iterdir() if (p / CANDIDATES).exists())
 
 
 def row(t: Track, r: Record) -> dict:
