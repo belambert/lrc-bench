@@ -39,9 +39,14 @@ def match_(
 
 
 @app.command()
-def record(data: Data = DATA, audio: Audio = AUDIO, retries: int = 1) -> None:
+def record(
+    data: Data = DATA,
+    audio: Audio = AUDIO,
+    retries: int = 1,
+    limit: Annotated[int | None, typer.Option(help="Record at most this many.")] = None,
+) -> None:
     """Record tracks that have candidates with spt-dl (real time, macOS only)."""
-    ok, failed = pipeline.record(data, audio, retries)
+    ok, failed = pipeline.record(data, audio, retries, limit)
     typer.echo(
         f"recorded {ok}, failed {len(failed)}"
         + (f": {' '.join(failed)}" if failed else "")
