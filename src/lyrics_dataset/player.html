@@ -41,6 +41,7 @@ audio { width:100%; margin-top:10px; display:block }
 .v .meta { color:var(--muted); font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .v .chosen { color:var(--ok); font-size:13px; font-weight:600 }
 .v.bad { opacity:.55 } .v.bad .chosen { color:var(--bad) }
+.v .meta { white-space:normal } .v .diff { color:var(--fg); font-variant-numeric:tabular-nums }
 button:disabled { opacity:.45; cursor:not-allowed }
 .actions { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap }
 button { font:inherit; padding:7px 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer }
@@ -92,6 +93,31 @@ const fmt = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`
 const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const at = (t, starts) => { let i = -1; starts.forEach((s, k) => { if (s !== null && s <= t) i = k; }); return i; };
 const pct = v => v.near === null ? "not aligned" : `${Math.round(v.near * 100)}% near-exact`;
+const norm = s => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+// pair lines by text, in order (longest common subsequence), since versions
+// split and word lines differently; returns timing deltas of the paired lines
+function pairDeltas(a, b) {
+  const x = a.lines.map(l => norm(l[1])), y = b.lines.map(l => norm(l[1]));
+  const L = Array.from({ length: x.length + 1 }, () => new Uint16Array(y.length + 1));
+  for (let i = x.length - 1; i >= 0; i--)
+    for (let j = y.length - 1; j >= 0; j--)
+      L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const d = [];
+  for (let i = 0, j = 0; i < x.length && j < y.length;) {
+    if (x[i] === y[j]) { d.push(b.lines[j][0] - a.lines[i][0]); i++; j++; }
+    else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++;
+  }
+  return d;
+}
+
+function diffLabel(shownV, v) {
+  const d = pairDeltas(shownV, v), n = Math.max(shownV.lines.length, v.lines.length);
+  if (!d.length) return "no lines in common with shown";
+  const abs = d.map(Math.abs).sort((p, q) => p - q), med = abs[Math.floor(abs.length / 2)];
+  if (d.length === n && abs[abs.length - 1] <= 0.011) return "same timings as shown";
+  return `Δ ${med.toFixed(2)}s vs shown · ${d.length}/${n} lines in common`;
+}
 
 async function init() {
   const d = await (await fetch("/api/tracks")).json();
@@ -150,7 +176,7 @@ function renderTop() {
     <div class="versions">${t.versions.map((v, k) => `
       <div class="v${k === ver ? " sel" : ""}${v.bad ? " bad" : ""}" data-k="${k}">
         <span class="k">${many ? `<kbd>${k + 1}</kbd> ` : ""}Version ${k + 1}</span>
-        <span class="meta">${pct(v)} · ${v.lines.length} lines${v.album ? " · " + esc(v.album) : ""}</span>
+        <span class="meta">${pct(v)} · ${v.lines.length} lines${v.album ? " · " + esc(v.album) : ""}${many && k !== ver ? `<br><span class="diff">${diffLabel(shown(), v)}</span>` : ""}</span>
         <span class="chosen">${t.choice === v.id ? "✓ chosen" : v.bad ? "✗ Not good" : ""}</span>
       </div>`).join("")}</div>
     <div class="actions">${many
