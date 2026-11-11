@@ -15,14 +15,19 @@ DECISIONS, MARKS = "decisions.jsonl", "marks.jsonl"
 
 def latest(data: Path) -> dict[str, int | None]:
     """Map track ID to its current decision; tracks never reviewed are absent."""
+    return {tid: lid for tid, (lid, _) in latest_timed(data).items()}
+
+
+def latest_timed(data: Path) -> dict[str, tuple[int | None, str]]:
+    """Like latest(), with each decision's ISO timestamp."""
     path = data / DECISIONS
     if not path.exists():
         return {}
-    out: dict[str, int | None] = {}
+    out: dict[str, tuple[int | None, str]] = {}
     with open(path) as f:
         for line in filter(str.strip, f):
             d = json.loads(line)
-            out[d["track_id"]] = d["lrclib_id"]
+            out[d["track_id"]] = (d["lrclib_id"], d["at"])
     return out
 
 
