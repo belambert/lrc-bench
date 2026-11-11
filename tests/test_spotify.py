@@ -27,3 +27,23 @@ def test_parse_track():
     }
     t = parse_track(ent)
     assert (t.artists, t.duration_ms) == (["A", "B"], 1234)
+
+
+def test_playlist_ids_drops_repeats_and_unplayable():
+    from lyrics_dataset.spotify import playlist_ids
+
+    t = lambda i, ok=True: {
+        "uri": f"spotify:track:{i}",
+        "entityType": "track",
+        "isPlayable": ok,
+    }
+    ent = {
+        "trackList": [
+            t("a"),
+            t("b"),
+            t("a"),
+            t("c", ok=False),
+            {"uri": "spotify:episode:e", "entityType": "episode"},
+        ]
+    }
+    assert playlist_ids(ent) == ["a", "b"]
