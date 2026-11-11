@@ -103,8 +103,10 @@ loopback, so you won't hear it, and its sound would leak into the capture.
 - Lyrics are copyrighted, which is why `push` creates a private dataset unless
   you pass `--public`. Recordings stay local and are never uploaded.
 - Recording your own stream violates Spotify's Terms of Service (see spt-dl).
-- Many LRCLIB entries are copies of each other, so a track whose lyrics are all
-  slightly off can have no passing candidate at all.
+- Some LRCLIB entries for a track share timings to the hundredth of a second,
+  differing only in case or punctuation, so they are likely copies and share
+  any timing error. A track with several candidates can still have none that
+  pass.
 
 ## Development
 
