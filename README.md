@@ -1,0 +1,102 @@
+# lyrics-dataset
+
+Builds a Hugging Face dataset that pairs Spotify track IDs with LRCLIB synced
+lyrics whose line timings have been checked against the actual Spotify audio.
+
+    Spotify playlist ──► tracks ──► LRCLIB candidates ──► spt-dl recording
+                                                               │
+                         dataset ◄── build ◄── forced alignment (vocals only)
+
+## How It Works
+
+1. **tracks**: reads the playlist from Spotify's public embed page (no API
+   keys). This gives each track's ID, title, artists, and exact duration in ms.
+   The embed page lists at most about 100 tracks.
+2. **match**: searches LRCLIB and keeps synced, non-instrumental records whose
+   normalized title and artist match and whose duration is within 1.0s of
+   Spotify's. LRCLIB stores whole seconds, so a tighter limit rejects correct
+   matches on rounding alone. Records with identical lyrics are merged.
+3. **record**: records each track that has a candidate with
+   [spt-dl](https://github.com/belambert/spt-dl). It runs in real time on
+   macOS and takes over the audio output while it plays.
+4. **align**: separates vocals with Demucs (`htdemucs`), then force-aligns
+   each candidate's lyric text with torchaudio's multilingual MMS aligner
+   (text romanized with uroman). The aligner sees only the words, never the LRC
+   timestamps, so its line starts are an independent measurement. Results go to
+   `alignments.jsonl` and the step resumes where it left off.
+5. **build**: compares each line's LRC start with its aligned start and keeps
+   the best candidate that passes the thresholds below. It runs on the stored
+   alignments, so you can tune thresholds without re-aligning.
+6. **push**: uploads `dataset.jsonl` to the Hub as a private dataset by
+   default.
+
+| Threshold      | Default | Meaning                                         |
+|----------------|---------|-------------------------------------------------|
+| `--line-tol`   | 0.5s    | A line is on time if its offset is within this  |
+| `--min-frac`   | 0.8     | Share of all lines that must be on time         |
+| `--max-median` | 0.3s    | Maximum median absolute offset across lines     |
+
+Lines the aligner can't place count as misses. The median check rejects LRCs
+with a consistent lag even when every line falls inside `--line-tol`.
+
+## Setup
+
+    brew install --cask blackhole-2ch    # spt-dl's prerequisites; see its README
+    brew install ffmpeg switchaudio-osx
+    uv sync --all-extras
+
+The extras split the work by machine: `record` (spt-dl, macOS only), `verify`
+(torch, Demucs, MMS; cpu, mps, or cuda), and `hub` (datasets). On a Linux GPU
+box that reads a synced audio cache, `uv sync --extra verify --extra hub` is
+enough. The first `align` run downloads about 1.3 GB of model weights.
+
+Log in to the Hub before pushing:
+
+    uvx hf auth login
+
+## Usage
+
+    uv run lyrics-dataset tracks "https://open.spotify.com/playlist/<id>"
+    uv run lyrics-dataset match
+    uv run lyrics-dataset record
+    uv run lyrics-dataset align
+    uv run lyrics-dataset build
+    uv run lyrics-dataset push <user>/<dataset>
+
+Intermediate files go to `data/` (`--data`) and recordings to `.cache/audio/`
+(`--audio`, spt-dl's `<track-id>.flac` cache). Every stage takes `--help`.
+
+## Dataset Schema
+
+| Column                | Type         | Notes                                         |
+|-----------------------|--------------|-----------------------------------------------|
+| `spotify_track_id`    | string       | 22-char Spotify ID                            |
+| `title`, `artists`    | string, list | From Spotify                                  |
+| `duration_ms`         | int          | Spotify duration                              |
+| `lrclib_id`           | int          | LRCLIB record ID                              |
+| `lrclib_*_name`       | string       | Track, artist, and album as listed on LRCLIB  |
+| `lrclib_duration_s`   | float        | LRCLIB duration                               |
+| `synced_lyrics`       | string       | Raw LRC                                       |
+| `lines`               | list         | `start`, `end`, `text`, `aligned_start`       |
+| `frac_within`         | float        | Share of lines within `--line-tol`            |
+| `median_abs_offset_s` | float        | Median absolute line offset                   |
+| `median_offset_s`     | float        | Median signed offset; positive: LRC is early  |
+| `align_score`         | float        | Mean aligner token probability                |
+
+## Caveats
+
+- Lyrics are copyrighted, which is why `push` creates a private dataset unless
+  you pass `--public`. Recordings stay local and are never uploaded.
+- Recording your own stream violates Spotify's Terms of Service (see spt-dl).
+- Many LRCLIB entries are copies of each other, so a track whose lyrics are all
+  slightly off can have no passing candidate at all.
+
+## Development
+
+    uv run pytest
+    uvx black .
+    uvx isort .
+
+CI runs lint and the tests on pushes to `main` and on pull requests. The tests
+install the package without extras, because the private spt-dl git dependency
+isn't reachable from CI.

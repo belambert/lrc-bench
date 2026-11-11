@@ -1,13 +1,48 @@
 [project]
 name = "lyrics-dataset"
 version = "0.1.0"
-description = "Add your description here"
+description = "Pair Spotify track IDs with audio-verified LRCLIB synced lyrics"
 readme = "README.md"
 authors = [
     { name = "Ben Lambert", email = "blambert@gmail.com" }
 ]
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "typer>=0.28.0",
+]
+
+[project.optional-dependencies]
+record = [
+    "spt-dl @ git+ssh://git@github.com/belambert/spt-dl.git",
+]
+verify = [
+    "demucs>=4.1.0",
+    "soundfile>=0.13.1",
+    "torch>=2.15.0",
+    "torchaudio>=2.11.1",
+    "uroman>=1.3.1",
+]
+hub = [
+    "datasets>=5.2.0",
+]
+
+[project.scripts]
+lyrics-dataset = "lyrics_dataset.cli:app"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.uv]
+# demucs pins old torch on intel macs; record on apple silicon, verify there or on linux
+environments = [
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "sys_platform == 'linux'",
+]
+
+[tool.isort]
+profile = "black"
 
 [build-system]
 requires = ["uv_build>=0.9.3,<0.10.0"]

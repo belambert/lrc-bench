@@ -1,2 +1,1 @@
-def hello() -> str:
-    return "Hello from lyrics-dataset!"
+"""Pair Spotify track IDs with audio-verified LRCLIB synced lyrics."""
