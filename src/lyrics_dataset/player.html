@@ -100,5 +100,8 @@ $("track").onchange = loadTrack;
 $("version").onchange = loadVersion;
 audio.ontimeupdate = tick;
 (function loop() { if (!audio.paused) tick(); requestAnimationFrame(loop); })();
+// player.html#<spotify-track-id> opens straight to that track
+const hit = D.tracks.findIndex(t => t.id === location.hash.slice(1));
+if (hit >= 0) $("track").value = hit;
 loadTrack();
 </script></body></html>

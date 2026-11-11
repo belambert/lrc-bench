@@ -35,6 +35,7 @@ def write_player(data: Path, audio: Path, th: Thresholds) -> Path:
         versions.sort(key=lambda v: (-v["frac"], v["median"]))
         tracks.append(
             {
+                "id": t["id"],
                 "title": t["title"],
                 "artist": ", ".join(t["artists"]),
                 "src": os.path.relpath(audio / f"{t['id']}.flac", data),
