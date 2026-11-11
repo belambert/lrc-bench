@@ -26,13 +26,20 @@ class Track:
 def playlist_tracks(ref: str) -> list[Track]:
     """Return a playlist's playable tracks; the embed page lists at most ~100."""
     ent = entity("playlist", parse_ref(ref, "playlist"))
-    ids = [
+    # playlists can list a track twice; keep the first
+    ids = playlist_ids(ent)
+    # the playlist's artist subtitle is a joined string; track pages list artists
+    return [track(tid) for tid in ids]
+
+
+def playlist_ids(ent: dict) -> list[str]:
+    """Playable track IDs in playlist order, without repeats."""
+    ids = (
         t["uri"].rsplit(":", 1)[1]
         for t in ent["trackList"]
         if t.get("entityType") == "track" and t.get("isPlayable")
-    ]
-    # the playlist's artist subtitle is a joined string; track pages list artists
-    return [track(tid) for tid in ids]
+    )
+    return list(dict.fromkeys(ids))
 
 
 def track(tid: str) -> Track:
