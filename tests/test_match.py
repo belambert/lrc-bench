@@ -33,3 +33,11 @@ def test_norm_title():
 def test_artist_ok_whole_words():
     assert artist_ok(["Tyler, The Creator"], "Tyler, The Creator & Kali Uchis")
     assert not artist_ok(["Ashe"], "Asher")
+
+
+def test_retry_after():
+    from lyrics_dataset.lrclib import retry_after
+
+    assert retry_after("7", 0) == 7.0
+    assert [retry_after(None, n) for n in range(3)] == [5.0, 10.0, 20.0]
+    assert retry_after("Wed, 21 Oct 2026 07:28:00 GMT", 9) == 120.0

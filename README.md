@@ -15,7 +15,9 @@ lyrics whose line timings have been checked against the actual Spotify audio.
 2. **match**: searches LRCLIB and keeps synced, non-instrumental records whose
    normalized title and artist match and whose duration is within 1.0s of
    Spotify's. LRCLIB stores whole seconds, so a tighter limit rejects correct
-   matches on rounding alone. Records with identical lyrics are merged.
+   matches on rounding alone. Records with identical lyrics are merged. It
+   backs off when LRCLIB rate-limits and resumes a partial run; delete
+   `candidates.jsonl` to redo it, e.g. after changing `--tol`.
 3. **record**: records each track that has a candidate with
    [spt-dl](https://github.com/belambert/spt-dl). It runs in real time on
    macOS and takes over the audio output while it plays.
@@ -65,6 +67,19 @@ Log in to the Hub before pushing:
 
 Intermediate files go to `data/` (`--data`) and recordings to `.cache/audio/`
 (`--audio`, spt-dl's `<track-id>.flac` cache). Every stage takes `--help`.
+Give each playlist its own `--data` directory, such as
+`data/<playlist-id>`, because `tracks` overwrites that directory's track
+list. All playlists share the recording cache.
+
+To check timings by ear before choosing thresholds:
+
+    uv run lyrics-dataset review
+    open data/player.html
+
+The player highlights the line the LRC says is being sung and marks the line
+the aligner heard. It plays the local recordings, so nothing leaves the
+machine. Don't use it while `record` runs: the output is routed to the
+loopback, so you won't hear it, and its sound would leak into the capture.
 
 ## Dataset Schema
 

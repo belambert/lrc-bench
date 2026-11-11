@@ -6,7 +6,7 @@ from typing import Annotated
 
 import typer
 
-from . import pipeline
+from . import pipeline, review
 from .verify import Thresholds
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
@@ -74,6 +74,12 @@ def build(
     """Keep each track's best candidate whose LRC timings agree with the alignment."""
     kept, total = pipeline.build(data, Thresholds(line_tol, min_frac, max_median))
     typer.echo(f"{kept}/{total} aligned tracks verified → {data / pipeline.DATASET}")
+
+
+@app.command("review")
+def review_(data: Data = DATA, audio: Audio = AUDIO) -> None:
+    """Write a local HTML player to check LRC timings against the recordings by ear."""
+    typer.echo(review.write_player(data, audio, Thresholds()))
 
 
 @app.command()

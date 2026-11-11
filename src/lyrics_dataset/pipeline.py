@@ -28,14 +28,21 @@ def fetch_tracks(playlist: str, data: Path) -> int:
     return len(tracks)
 
 
-def find_candidates(data: Path, tol_s: float, pause_s: float = 0.2) -> tuple[int, int]:
-    """Search LRCLIB per track; returns (tracks with candidates, total tracks)."""
-    rows = []
+def find_candidates(data: Path, tol_s: float, pause_s: float = 0.5) -> tuple[int, int]:
+    """Search LRCLIB per track, resuming a partial run; returns (with candidates, total).
+
+    Results are appended as they arrive; delete candidates.jsonl to redo them
+    (e.g. after changing tol_s).
+    """
+    out = data / CANDIDATES
+    done = {r["track"]["id"] for r in read(out)} if out.exists() else set()
     for t in map(lambda d: Track(**d), read(data / TRACKS)):
+        if t.id in done:
+            continue
         cands = match.candidates(t, lrclib.search(t.title, t.artists[0]), tol_s)
-        rows.append({"track": asdict(t), "candidates": [asdict(c) for c in cands]})
+        append(out, {"track": asdict(t), "candidates": [asdict(c) for c in cands]})
         time.sleep(pause_s)  # be polite to a free api
-    write(data / CANDIDATES, rows)
+    rows = list(read(out))
     return sum(bool(r["candidates"]) for r in rows), len(rows)
 
 
