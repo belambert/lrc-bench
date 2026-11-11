@@ -1,4 +1,4 @@
-"""Command line for the dataset pipeline: tracks → match → record → align → build → push."""
+"""Command line for the pipeline: tracks → match → record → align → review → build → push."""
 
 import logging
 from pathlib import Path
@@ -7,7 +7,6 @@ from typing import Annotated
 import typer
 
 from . import pipeline, review
-from .verify import Thresholds
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 Data = Annotated[Path, typer.Option(help="Directory for pipeline JSONL files.")]
@@ -59,27 +58,27 @@ def align(
     audio: Audio = AUDIO,
     device: Annotated[str, typer.Option(help="auto, cpu, mps, or cuda.")] = "auto",
 ) -> None:
-    """Separate vocals and force-align every candidate's lyrics to the recording."""
+    """Force-align every candidate's lyrics to its recording, as a hint for review."""
     n, missing = pipeline.align(data, audio, device)
     typer.echo(f"aligned {n} tracks; {missing} still lack audio")
 
 
-@app.command()
-def build(
-    data: Data = DATA,
-    line_tol: float = Thresholds.line_tol_s,
-    min_frac: float = Thresholds.min_frac,
-    max_median: float = Thresholds.max_median_s,
-) -> None:
-    """Keep each track's best candidate whose LRC timings agree with the alignment."""
-    kept, total = pipeline.build(data, Thresholds(line_tol, min_frac, max_median))
-    typer.echo(f"{kept}/{total} aligned tracks verified → {data / pipeline.DATASET}")
-
-
 @app.command("review")
-def review_(data: Data = DATA, audio: Audio = AUDIO) -> None:
-    """Write a local HTML player to check LRC timings against the recordings by ear."""
-    typer.echo(review.write_player(data, audio, Thresholds()))
+def review_(
+    data: Data = DATA,
+    audio: Audio = AUDIO,
+    port: int = 8765,
+    open_browser: Annotated[bool, typer.Option("--open/--no-open")] = True,
+) -> None:
+    """Listen to each recording and accept or reject its LRCLIB timings (local server)."""
+    review.serve(data, audio, port, open_browser)
+
+
+@app.command()
+def build(data: Data = DATA) -> None:
+    """Write the LRCLIB versions accepted in review to dataset.jsonl."""
+    kept, total = pipeline.build(data)
+    typer.echo(f"{kept} accepted of {total} reviewed → {data / pipeline.DATASET}")
 
 
 @app.command()

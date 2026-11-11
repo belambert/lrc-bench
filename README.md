@@ -1,11 +1,13 @@
 # lyrics-dataset
 
-Builds a Hugging Face dataset that pairs Spotify track IDs with LRCLIB synced
-lyrics whose line timings have been checked against the actual Spotify audio.
+A tool for manually verifying LRCLIB synced lyrics against the actual Spotify
+audio. You listen to each recording with its LRCLIB timings, accept the right
+version or reject them all, and the accepted pairs of Spotify track ID and LRC
+become a Hugging Face dataset.
 
     Spotify playlist ──► tracks ──► LRCLIB candidates ──► spt-dl recording
                                                                │
-                         dataset ◄── build ◄── forced alignment (vocals only)
+          dataset ◄── build ◄── review by ear ◄── forced alignment (a hint)
 
 ## How It Works
 
@@ -24,25 +26,22 @@ lyrics whose line timings have been checked against the actual Spotify audio.
 3. **record**: records each track that has a candidate with
    [spt-dl](https://github.com/belambert/spt-dl). It runs in real time on
    macOS and takes over the audio output while it plays.
-4. **align**: separates vocals with Demucs (`htdemucs`), then force-aligns
-   each candidate's lyric text with torchaudio's multilingual MMS aligner
-   (text romanized with uroman). The aligner sees only the words, never the LRC
-   timestamps, so its line starts are an independent measurement. Results go to
-   `alignments.jsonl` and the step resumes where it left off.
-5. **build**: compares each line's LRC start with its aligned start and keeps
-   the best candidate that passes the thresholds below. It runs on the stored
-   alignments, so you can tune thresholds without re-aligning.
-6. **push**: uploads `dataset.jsonl` to the Hub as a private dataset by
+4. **align** (optional): separates vocals with Demucs (`htdemucs`), then
+   force-aligns each candidate's lyric text with torchaudio's multilingual MMS
+   aligner (text romanized with uroman). The aligner sees only the words, never
+   the LRC timestamps, so its line starts are an independent hint. It is not a
+   verdict: it loses its place in sparse or held vocals, so correct LRCs often
+   have runs of lines far off. Results go to `alignments.jsonl`, and the step
+   resumes where it left off.
+5. **review**: a local page for listening to each recording with its LRCLIB
+   timings. A track with one version gets **Good** or **Not good**; a track
+   with several gets **Use this version** or **None are good**, and versions
+   can be marked **Not good** along the way to narrow the choice. Decisions are
+   appended to `decisions.jsonl` and marks to `marks.jsonl`; in both, the
+   latest entry wins. Marks don't affect the dataset.
+6. **build**: writes the accepted versions to `dataset.jsonl`.
+7. **push**: uploads `dataset.jsonl` to the Hub as a private dataset by
    default.
-
-| Threshold      | Default | Meaning                                         |
-|----------------|---------|-------------------------------------------------|
-| `--line-tol`   | 0.5s    | A line is on time if its offset is within this  |
-| `--min-frac`   | 0.8     | Share of all lines that must be on time         |
-| `--max-median` | 0.3s    | Maximum median absolute offset across lines     |
-
-Lines the aligner can't place count as misses. The median check rejects LRCs
-with a consistent lag even when every line falls inside `--line-tol`.
 
 ## Setup
 
@@ -65,6 +64,7 @@ Log in to the Hub before pushing:
     uv run lyrics-dataset match
     uv run lyrics-dataset record
     uv run lyrics-dataset align
+    uv run lyrics-dataset review
     uv run lyrics-dataset build
     uv run lyrics-dataset push <user>/<dataset>
 
@@ -74,15 +74,37 @@ Give each playlist its own `--data` directory, such as
 `data/<playlist-id>`, because `tracks` overwrites that directory's track
 list. All playlists share the recording cache.
 
-To check timings by ear before choosing thresholds:
+## Reviewing
 
-    uv run lyrics-dataset review
-    open data/player.html
+`review` starts a server on `127.0.0.1:8765` and opens it in the browser. It
+plays the recordings from the local cache and saves decisions to the data
+directory, so nothing leaves the machine. Any recorded track with candidates
+can be reviewed, aligned or not; reload the page to pick up new recordings.
 
-The player highlights the line the LRC says is being sung and marks the line
-the aligner heard. It plays the local recordings, so nothing leaves the
-machine. Don't use it while `record` runs: the output is routed to the
-loopback, so you won't hear it, and its sound would leak into the capture.
+- The blue highlight follows the line the LRC says is being sung. If it changes
+  as each line starts, the timing is good.
+- The orange bar marks the line the aligner heard, and each line shows its
+  offset from the aligned start, green within 0.2s. Versions are ordered by
+  their share of these near-exact lines.
+- Switching versions keeps the audio playing, so you can compare them on the
+  same passage. Marking a version not good dims it and moves to the next one
+  still in the running; a marked version can't be accepted until unmarked, and
+  the accepted version can't be marked. After a decision the page moves to the next unreviewed track,
+  starting just before its first line.
+
+| Key                | Action                                  |
+|--------------------|-----------------------------------------|
+| `Space`            | Play or pause                           |
+| `1`–`9`            | Show that version                       |
+| `Enter`            | Accept the shown version (Good)         |
+| `X`                | Reject (Not good / None are good)       |
+| `B`                | Mark or unmark the shown version        |
+| `N`, `P`           | Next or previous track                  |
+| `←`, `→`           | Back or forward 5 seconds               |
+
+`/#<spotify-track-id>` opens straight to a track. Don't review while `record`
+runs: the output is routed to the loopback, so you won't hear it, and its
+sound would leak into the capture.
 
 ## Dataset Schema
 
@@ -95,11 +117,7 @@ loopback, so you won't hear it, and its sound would leak into the capture.
 | `lrclib_*_name`       | string       | Track, artist, and album as listed on LRCLIB  |
 | `lrclib_duration_s`   | float        | LRCLIB duration                               |
 | `synced_lyrics`       | string       | Raw LRC                                       |
-| `lines`               | list         | `start`, `end`, `text`, `aligned_start`       |
-| `frac_within`         | float        | Share of lines within `--line-tol`            |
-| `median_abs_offset_s` | float        | Median absolute line offset                   |
-| `median_offset_s`     | float        | Median signed offset; positive: LRC is early  |
-| `align_score`         | float        | Mean aligner token probability                |
+| `lines`               | list         | `start`, `end`, `text`                        |
 
 ## Caveats
 
@@ -109,7 +127,7 @@ loopback, so you won't hear it, and its sound would leak into the capture.
 - Some LRCLIB entries for a track share timings to the hundredth of a second,
   differing only in case or punctuation, so they are likely copies and share
   any timing error. A track with several candidates can still have none that
-  pass.
+  are good.
 
 ## Development
 
