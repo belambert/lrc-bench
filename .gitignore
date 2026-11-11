@@ -9,7 +9,12 @@ wheels/
 # Virtual environments
 .venv
 
-# pipeline outputs
-data/
+# pipeline outputs; review decisions are versioned because they're the only
+# hand-made state (IDs only), while everything else can be regenerated and
+# candidates/dataset files contain copyrighted lyrics
+data/**
+!data/*/
+!data/*/decisions.jsonl
+!data/*/marks.jsonl
 .cache/
 uv.lock
