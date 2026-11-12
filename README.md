@@ -94,9 +94,11 @@ can be reviewed, aligned or not; reload the page to pick up new recordings.
 
 - The blue highlight follows the line the LRC says is being sung. If it changes
   as each line starts, the timing is good.
-- The orange bar marks the line the aligner heard, and each line shows its
-  offset from the aligned start, green within 0.2s. Versions are ordered by
-  their share of these near-exact lines.
+- The yellow bar marks the line the aligner heard, and each line shows its
+  offset from the aligned start. The window is lopsided, since a line shown
+  a little early reads fine but one shown late reads wrong: green is up to
+  0.5s early or 0.1s late (the aligner's own jitter), orange is earlier than
+  that, and red is later. Versions are ordered by their share of green lines.
 - Each version shows how its timings differ from the version shown: lines are
   paired by text, ignoring case and punctuation, and it lists the median
   start-time difference and how many lines pair up. Near-copies read as
