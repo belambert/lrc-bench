@@ -7,17 +7,18 @@ from collections.abc import Iterable, Iterator
 from dataclasses import asdict
 from pathlib import Path
 
-from . import decisions, lrc, lrclib, match, spotify
+from . import card, decisions, lrc, lrclib, match, spotify
 from .lrclib import Record
 from .spotify import Track
 
 log = logging.getLogger("lyrics_dataset")
 
-TRACKS, CANDIDATES, ALIGNMENTS, DATASET = (
+TRACKS, CANDIDATES, ALIGNMENTS, DATASET, CARD = (
     "tracks.jsonl",
     "candidates.jsonl",
     "alignments.jsonl",
     "dataset.jsonl",
+    "README.md",  # the Hub dataset card, written by build next to dataset.jsonl
 )
 
 
@@ -126,11 +127,14 @@ def build(root: Path) -> tuple[int, int]:
     several playlists keeps its most recent decision.
     """
     latest: dict[str, tuple[str, int | None, dict]] = {}  # tid -> (at, lid, cands)
+    aligned: dict[str, dict[int, dict]] = {}
     for pl in playlists(root):
         cands = {r["track"]["id"]: r for r in read(pl / CANDIDATES)}
         for tid, (lid, at) in decisions.latest_timed(pl).items():
             if tid not in latest or at > latest[tid][0]:
                 latest[tid] = (at, lid, cands[tid])
+        for tid, by_lid in alignments(pl).items():
+            aligned.setdefault(tid, {}).update(by_lid)
 
     rows = []
     for at, lid, c in latest.values():
@@ -138,7 +142,18 @@ def build(root: Path) -> tuple[int, int]:
             r = next(Record(**d) for d in c["candidates"] if d["id"] == lid)
             rows.append(row(Track(**c["track"]), r))
     write(root / DATASET, rows)
+    (root / CARD).write_text(card.render(rows, len(latest), aligned))
     return len(rows), len(latest)
+
+
+def alignments(data: Path) -> dict[str, dict[int, dict]]:
+    """Map track ID to LRCLIB ID to that candidate's alignment, if aligned."""
+    path = data / ALIGNMENTS
+    if not path.exists():
+        return {}
+    return {
+        a["track_id"]: {c["lrclib_id"]: c for c in a["candidates"]} for a in read(path)
+    }
 
 
 def playlists(root: Path) -> list[Path]:
@@ -166,10 +181,20 @@ def row(t: Track, r: Record) -> dict:
 
 
 def push(data: Path, repo: str, private: bool) -> int:
+    """Upload dataset.jsonl and the card build wrote next to it."""
     from datasets import Dataset
+    from huggingface_hub import HfApi
 
     rows = list(read(data / DATASET))
     Dataset.from_list(rows).push_to_hub(repo, private=private)
+    # push_to_hub writes a bare card; replace it with the generated one
+    HfApi().upload_file(
+        path_or_fileobj=data / CARD,
+        path_in_repo="README.md",
+        repo_id=repo,
+        repo_type="dataset",
+        commit_message="Update dataset card",
+    )
     return len(rows)
 
 

@@ -167,3 +167,23 @@ def test_build_combines_playlists_latest_decision_wins(tmp_path):
         for r in pipeline.read(tmp_path / pipeline.DATASET)
     }
     assert rows == {TID: 2, TID3: 1}
+
+
+def test_build_writes_card_with_baseline(data):
+    d, _ = data
+    pipeline.write(
+        d / pipeline.ALIGNMENTS,
+        [
+            {
+                "track_id": TID,
+                "candidates": [{"lrclib_id": 2, "aligned": [1.5, 1.0], "score": 0.3}],
+            }
+        ],
+    )
+    decisions.record(d, TID, 2)
+    pipeline.build(d)
+    card = (d / pipeline.CARD).read_text()
+    assert "pretty_name: LRC-Bench" in card and "$" not in card
+    assert "| Tracks | 1 |" in card and "| Lyric lines | 2 |" in card
+    # offsets +0.2 (in window) and -1.3 (late): half the lines
+    assert "| Lines in window | 50.0% |" in card

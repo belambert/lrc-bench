@@ -80,7 +80,7 @@ def build(
         Path, typer.Option(help="Root holding playlist directories, or one of them.")
     ] = DATA,
 ) -> None:
-    """Combine every playlist's accepted LRCLIB versions into dataset.jsonl."""
+    """Combine every playlist's accepted LRCLIB versions into dataset.jsonl and its card."""
     kept, total = pipeline.build(data)
     typer.echo(f"{kept} accepted of {total} reviewed → {data / pipeline.DATASET}")
 
@@ -93,5 +93,5 @@ def push(
         bool, typer.Option(help="Publish publicly (lyrics are copyrighted).")
     ] = False,
 ) -> None:
-    """Upload the combined dataset to the Hugging Face Hub, replacing it (private by default)."""
+    """Upload the combined dataset and its card to the Hub, replacing them (private by default)."""
     typer.echo(f"pushed {pipeline.push(data, repo, private=not public)} rows to {repo}")
