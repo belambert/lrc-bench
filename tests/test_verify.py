@@ -1,7 +1,7 @@
 import math
 
-from lyrics_dataset.lrc import Line
-from lyrics_dataset.verify import Window, metrics
+from lrc_bench.lrc import Line
+from lrc_bench.verify import Window, metrics
 
 LINES = [Line(float(i), float(i + 1), f"l{i}") for i in range(10)]
 
@@ -32,7 +32,7 @@ def test_settled_skips_fresh_files(tmp_path):
     import os
     import time
 
-    from lyrics_dataset.pipeline import settled
+    from lrc_bench.pipeline import settled
 
     f = tmp_path / "a.flac"
     assert not settled(f)

@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from lyrics_dataset import decisions, pipeline, review
+from lrc_bench import decisions, pipeline, review
 
 TID, TID2 = "a" * 22, "b" * 22
 LRC1 = "[00:01.00] one\n[00:02.00] two"

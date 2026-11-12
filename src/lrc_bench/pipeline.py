@@ -11,7 +11,7 @@ from . import card, decisions, lrc, lrclib, match, spotify
 from .lrclib import Record
 from .spotify import Track
 
-log = logging.getLogger("lyrics_dataset")
+log = logging.getLogger("lrc_bench")
 
 TRACKS, CANDIDATES, ALIGNMENTS, DATASET, CARD = (
     "tracks.jsonl",

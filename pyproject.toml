@@ -1,5 +1,5 @@
 [project]
-name = "lyrics-dataset"
+name = "lrc-bench"
 version = "0.1.0"
 description = "Pair Spotify track IDs with audio-verified LRCLIB synced lyrics"
 readme = "README.md"
@@ -27,7 +27,7 @@ hub = [
 ]
 
 [project.scripts]
-lyrics-dataset = "lyrics_dataset.cli:app"
+lrc-bench = "lrc_bench.cli:app"
 
 [dependency-groups]
 dev = [

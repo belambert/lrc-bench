@@ -1,4 +1,4 @@
-# lyrics-dataset
+# lrc-bench
 
 A tool for manually verifying LRCLIB synced lyrics against the actual Spotify
 audio. You listen to each recording with its LRCLIB timings, accept the right
@@ -43,7 +43,7 @@ lyrics-to-audio alignment benchmark on the Hugging Face Hub (private).
 6. **build**: combines every playlist's accepted versions under `data/` into
    `data/dataset.jsonl`. A track reviewed in several playlists keeps its most
    recent decision. It also renders the dataset card, `data/README.md`, from
-   the template in `src/lyrics_dataset/dataset_card.md`, filling in the counts
+   the template in `src/lrc_bench/dataset_card.md`, filling in the counts
    and the MMS baseline score so they always match the data.
 7. **push**: uploads `data/dataset.jsonl` and the card to the Hub, replacing
    what's there, as a private dataset by default.
@@ -65,13 +65,13 @@ Log in to the Hub before pushing:
 
 ## Usage
 
-    uv run lyrics-dataset tracks "https://open.spotify.com/playlist/<id>"
-    uv run lyrics-dataset match
-    uv run lyrics-dataset record
-    uv run lyrics-dataset align
-    uv run lyrics-dataset review
-    uv run lyrics-dataset build
-    uv run lyrics-dataset push blambert/lrc-bench
+    uv run lrc-bench tracks "https://open.spotify.com/playlist/<id>"
+    uv run lrc-bench match
+    uv run lrc-bench record
+    uv run lrc-bench align
+    uv run lrc-bench review
+    uv run lrc-bench build
+    uv run lrc-bench push blambert/lrc-bench
 
 `build` and `push` work on all playlists at once; the other stages take one
 playlist's directory with `--data data/<playlist-id>`.

@@ -8,7 +8,7 @@ import urllib.request
 from dataclasses import dataclass
 
 API = "https://lrclib.net/api"
-UA = "lyrics-dataset/0.1"
+UA = "lrc-bench/0.1"
 
 
 @dataclass
