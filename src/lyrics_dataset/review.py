@@ -115,7 +115,7 @@ def serve(data: Path, audio: Path, port: int = 8765, open_browser: bool = True) 
 
 def payload(data: Path, audio: Path) -> list[dict]:
     """Every recorded track with candidates, its versions, alignment hints, and status."""
-    aligned = alignments(data)
+    aligned = pipeline.alignments(data)
     dec, bad = decisions.latest(data), decisions.bad_versions(data)
     out = []
     for r in pipeline.read(data / pipeline.CANDIDATES):
@@ -157,16 +157,6 @@ def version(c: dict, duration: float, res: dict | None) -> dict:
         "album": c["album_name"],
         "good": m.frac_within if m else None,
         "lines": [[l.start, l.text, s] for l, s in zip(lines, starts)],
-    }
-
-
-def alignments(data: Path) -> dict[str, dict[int, dict]]:
-    path = data / pipeline.ALIGNMENTS
-    if not path.exists():
-        return {}
-    return {
-        a["track_id"]: {c["lrclib_id"]: c for c in a["candidates"]}
-        for a in pipeline.read(path)
     }
 
 
