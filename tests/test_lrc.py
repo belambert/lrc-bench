@@ -1,4 +1,4 @@
-from lyrics_dataset.lrc import Line, parse
+from lrc_bench.lrc import Line, parse
 
 
 def test_parse_ends_at_next_stamp_and_gap():

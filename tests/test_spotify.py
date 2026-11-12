@@ -1,6 +1,6 @@
 import pytest
 
-from lyrics_dataset.spotify import parse_ref, parse_track
+from lrc_bench.spotify import parse_ref, parse_track
 
 ID = "37i9dQZF1DXcBWIGoYBM5M"
 
@@ -30,7 +30,7 @@ def test_parse_track():
 
 
 def test_playlist_ids_drops_repeats_and_unplayable():
-    from lyrics_dataset.spotify import playlist_ids
+    from lrc_bench.spotify import playlist_ids
 
     t = lambda i, ok=True: {
         "uri": f"spotify:track:{i}",

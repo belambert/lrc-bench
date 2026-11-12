@@ -1,6 +1,6 @@
-from lyrics_dataset.lrclib import Record
-from lyrics_dataset.match import artist_ok, candidates, norm_title
-from lyrics_dataset.spotify import Track
+from lrc_bench.lrclib import Record
+from lrc_bench.match import artist_ok, candidates, norm_title
+from lrc_bench.spotify import Track
 
 T = Track("x" * 22, "Stop The Wedding! - Radio Edit", ["Ashe"], 198_840)
 
@@ -36,7 +36,7 @@ def test_artist_ok_whole_words():
 
 
 def test_retry_after():
-    from lyrics_dataset.lrclib import retry_after
+    from lrc_bench.lrclib import retry_after
 
     assert retry_after("7", 0) == 7.0
     assert [retry_after(None, n) for n in range(3)] == [5.0, 10.0, 20.0]
