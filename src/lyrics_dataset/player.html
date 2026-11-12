@@ -4,12 +4,12 @@
 <title>Lyrics Review</title>
 <style>
 :root { --bg:#fafaf9; --fg:#1c1917; --muted:#78716c; --line:#e7e5e4; --card:#fff; --hover:#f5f5f4;
-  --now:#dbeafe; --nowfg:#1e3a8a; --heard:#f59e0b; --ok:#15803d; --bad:#b91c1c; --accent:#2563eb; --accentfg:#fff; }
+  --now:#dbeafe; --nowfg:#1e3a8a; --heard:#f59e0b; --ok:#15803d; --bad:#b91c1c; --early:#c2410c; --accent:#2563eb; --accentfg:#fff; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg:#1c1917; --fg:#f5f5f4; --muted:#a8a29e; --line:#44403c; --card:#292524; --hover:#35302d;
-  --now:#1e3a8a; --nowfg:#dbeafe; --heard:#fbbf24; --ok:#4ade80; --bad:#f87171; --accent:#60a5fa; --accentfg:#0c1a33; } }
+  --now:#1e3a8a; --nowfg:#dbeafe; --heard:#fbbf24; --ok:#4ade80; --bad:#f87171; --early:#fdba74; --accent:#60a5fa; --accentfg:#0c1a33; } }
 :root[data-theme="dark"] { --bg:#1c1917; --fg:#f5f5f4; --muted:#a8a29e; --line:#44403c; --card:#292524; --hover:#35302d;
-  --now:#1e3a8a; --nowfg:#dbeafe; --heard:#fbbf24; --ok:#4ade80; --bad:#f87171; --accent:#60a5fa; --accentfg:#0c1a33; }
+  --now:#1e3a8a; --nowfg:#dbeafe; --heard:#fbbf24; --ok:#4ade80; --bad:#f87171; --early:#fdba74; --accent:#60a5fa; --accentfg:#0c1a33; }
 * { box-sizing:border-box }
 body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui, sans-serif }
 .app { display:grid; grid-template-columns:300px 1fr; height:100vh }
@@ -57,7 +57,7 @@ button.primary kbd { color:inherit; border-color:currentColor }
 .l:hover { background:var(--hover) }
 .l .ts { color:var(--muted); font-variant-numeric:tabular-nums }
 .l .off { font-variant-numeric:tabular-nums; font-size:13px }
-.ok { color:var(--ok) } .bad { color:var(--bad) } .na { color:var(--muted) }
+.ok { color:var(--ok) } .bad { color:var(--bad) } .early { color:var(--early) } .na { color:var(--muted) }
 .l.now { background:var(--now); color:var(--nowfg) } .l.now .ts { color:inherit }
 .l.heard { border-left-color:var(--heard) }
 .empty { padding:40px 20px; color:var(--muted) }
@@ -87,12 +87,14 @@ const $ = id => document.getElementById(id);
 const audio = new Audio();
 audio.controls = true;
 audio.preload = "auto";
-let TOL = 0.2, T = [], cur = -1, ver = 0, rows = [];
+let WIN = { early: 0.5, late: 0.1 }, T = [], cur = -1, ver = 0, rows = [];
 
 const fmt = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
 const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const at = (t, starts) => { let i = -1; starts.forEach((s, k) => { if (s !== null && s <= t) i = k; }); return i; };
-const pct = v => v.near === null ? "not aligned" : `${Math.round(v.near * 100)}% near-exact`;
+const pct = v => v.good === null ? "not aligned" : `${Math.round(v.good * 100)}% good timing`;
+// off = aligned start − LRC start; positive means the LRC shows the line early
+const grade = off => off === null ? "na" : off < -WIN.late ? "bad" : off > WIN.early ? "early" : "ok";
 const norm = s => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 // pair lines by text, in order (longest common subsequence), since versions
@@ -121,7 +123,7 @@ function diffLabel(shownV, v) {
 
 async function init() {
   const d = await (await fetch("/api/tracks")).json();
-  TOL = d.tol; T = d.tracks;
+  WIN = d.window; T = d.tracks;
   if (!T.length) { $("top").innerHTML = `<p class="empty">No recorded tracks with LRCLIB candidates yet.</p>`; return; }
   const h = T.findIndex(t => t.id === location.hash.slice(1));
   select(h >= 0 ? h : Math.max(0, nextUndecided(-1)), false);
@@ -186,7 +188,8 @@ function renderTop() {
       : `<button class="primary" id="yes">Good <kbd>Enter</kbd></button><button id="no">Not good <kbd>X</kbd></button>`}
       <button id="skip">Next <kbd>N</kbd></button></div>
     <p class="help"><span class="swatch" style="background:var(--now)"></span> highlight = where the lyrics file says the singing is ·
-      <span class="swatch" style="background:var(--heard)"></span> orange bar = where the aligner heard it ·
+      <span class="swatch" style="background:var(--heard)"></span> yellow bar = where the aligner heard it ·
+      offsets: <span class="ok">green</span> good (up to ${WIN.early}s early or ${WIN.late}s late) · <span class="early">orange</span> too early · <span class="bad">red</span> late ·
       <kbd>Space</kbd> play/pause · <kbd>←</kbd><kbd>→</kbd> 5s · ${many ? "<kbd>1</kbd>–<kbd>9</kbd> compare versions · <kbd>B</kbd> mark/unmark not good · " : ""}<kbd>P</kbd> previous · click a line to jump to it</p>`;
   $("audiobox").append(audio);
   document.querySelectorAll(".v").forEach(el => el.onclick = () => setVersion(+el.dataset.k));
@@ -225,7 +228,7 @@ function renderLines() {
   rows = T[cur].versions[ver].lines.map(([start, text, heard]) => {
     const el = document.createElement("div");
     const off = heard === null ? null : heard - start;
-    const cls = off === null ? "na" : Math.abs(off) <= TOL ? "ok" : "bad";
+    const cls = grade(off);
     el.className = "l";
     el.innerHTML = `<span class="ts">${fmt(start)}</span><span></span>
       <span class="off ${cls}">${off === null ? "" : (off >= 0 ? "+" : "") + off.toFixed(2) + "s"}</span>`;

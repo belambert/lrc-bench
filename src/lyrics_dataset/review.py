@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from . import decisions, lrc, pipeline
-from .verify import NEAR_EXACT_S, metrics
+from .verify import GOOD, metrics
 
 _AUDIO = re.compile(r"/audio/([A-Za-z0-9]{22})\.flac")
 _RANGE = re.compile(r"bytes=(\d*)-(\d*)")
@@ -32,7 +32,8 @@ def serve(data: Path, audio: Path, port: int = 8765, open_browser: bool = True) 
                 self.send(page, "text/html; charset=utf-8")
             elif path == "/api/tracks":
                 # rebuilt per request so new recordings and alignments show on reload
-                self.send_json({"tol": NEAR_EXACT_S, "tracks": payload(data, audio)})
+                window = {"early": GOOD.early_s, "late": GOOD.late_s}
+                self.send_json({"window": window, "tracks": payload(data, audio)})
             elif m := _AUDIO.fullmatch(path):
                 self.send_file(audio / f"{m.group(1)}.flac")
             else:
@@ -128,7 +129,7 @@ def payload(data: Path, audio: Path) -> list[dict]:
             for c in r["candidates"]
         ]
         # best aligner agreement first; unaligned versions keep LRCLIB's order
-        versions.sort(key=lambda v: -(v["near"] or 0))
+        versions.sort(key=lambda v: -(v["good"] or 0))
         d = dec.get(t["id"])
         out.append(
             {
@@ -150,11 +151,11 @@ def payload(data: Path, audio: Path) -> list[dict]:
 def version(c: dict, duration: float, res: dict | None) -> dict:
     lines = lrc.parse(c["synced"], duration)
     starts = res["aligned"] if res else [None] * len(lines)
-    m = metrics(lines, starts, res["score"], NEAR_EXACT_S) if res else None
+    m = metrics(lines, starts, res["score"]) if res else None
     return {
         "id": c["id"],
         "album": c["album_name"],
-        "near": m.frac_within if m else None,
+        "good": m.frac_within if m else None,
         "lines": [[l.start, l.text, s] for l, s in zip(lines, starts)],
     }
 
