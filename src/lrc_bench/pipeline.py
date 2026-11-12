@@ -13,13 +13,14 @@ from .spotify import Track
 
 log = logging.getLogger("lrc_bench")
 
-TRACKS, CANDIDATES, ALIGNMENTS, DATASET, CARD = (
+TRACKS, CANDIDATES, ALIGNMENTS, DATASET = (
     "tracks.jsonl",
     "candidates.jsonl",
     "alignments.jsonl",
     "dataset.jsonl",
-    "README.md",  # the Hub dataset card, written by build next to dataset.jsonl
 )
+# Hub dataset cards, written by build next to dataset.jsonl
+CARD, AUDIO_CARD = "README.md", "README.audio.md"
 
 
 def fetch_tracks(playlist: str, data: Path) -> int:
@@ -143,6 +144,7 @@ def build(root: Path) -> tuple[int, int]:
             rows.append(row(Track(**c["track"]), r))
     write(root / DATASET, rows)
     (root / CARD).write_text(card.render(rows, len(latest), aligned))
+    (root / AUDIO_CARD).write_text(card.render(rows, len(latest), aligned, audio=True))
     return len(rows), len(latest)
 
 
@@ -180,16 +182,27 @@ def row(t: Track, r: Record) -> dict:
     }
 
 
-def push(data: Path, repo: str, private: bool) -> int:
-    """Upload dataset.jsonl and the card build wrote next to it."""
-    from datasets import Dataset
+def push(data: Path, repo: str, private: bool, audio: Path | None = None) -> int:
+    """Upload dataset.jsonl and its card; with `audio`, embed each track's FLAC too."""
+    from datasets import Audio, Dataset
     from huggingface_hub import HfApi
 
     rows = list(read(data / DATASET))
-    Dataset.from_list(rows).push_to_hub(repo, private=private)
+    ds = Dataset.from_list(rows)
+    if audio is not None:
+        paths = [audio / f"{r['spotify_track_id']}.flac" for r in rows]
+        if missing := [p.name for p in paths if not p.exists()]:
+            raise FileNotFoundError(
+                f"no recording for {len(missing)} tracks: {missing}"
+            )
+        # pushing embeds the FLAC bytes unchanged; decoding only happens on load
+        ds = ds.add_column("audio", [str(p) for p in paths]).cast_column(
+            "audio", Audio()
+        )
+    ds.push_to_hub(repo, private=private)
     # push_to_hub writes a bare card; replace it with the generated one
     HfApi().upload_file(
-        path_or_fileobj=data / CARD,
+        path_or_fileobj=data / (AUDIO_CARD if audio else CARD),
         path_in_repo="README.md",
         repo_id=repo,
         repo_type="dataset",

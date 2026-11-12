@@ -92,6 +92,16 @@ def push(
     public: Annotated[
         bool, typer.Option(help="Publish publicly (lyrics are copyrighted).")
     ] = False,
+    with_audio: Annotated[
+        bool,
+        typer.Option(help="Embed each track's recording (copyrighted; keep private)."),
+    ] = False,
+    audio: Audio = AUDIO,
 ) -> None:
     """Upload the combined dataset and its card to the Hub, replacing them (private by default)."""
-    typer.echo(f"pushed {pipeline.push(data, repo, private=not public)} rows to {repo}")
+    if with_audio and public:
+        raise typer.BadParameter("refusing to publish copyrighted recordings publicly")
+    n = pipeline.push(
+        data, repo, private=not public, audio=audio if with_audio else None
+    )
+    typer.echo(f"pushed {n} rows{' with audio' if with_audio else ''} to {repo}")

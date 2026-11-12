@@ -1,5 +1,5 @@
 ---
-pretty_name: LRC-Bench
+pretty_name: $pretty_name
 license: other
 language:
 - en
@@ -12,6 +12,7 @@ tags:
 - lyrics-alignment
 - lrc
 - music
+$audio_tags
 configs:
 - config_name: default
   data_files:
@@ -19,9 +20,9 @@ configs:
     path: data/train-*
 ---
 
-# LRC-Bench
+# $pretty_name
 
-LRC-Bench is a set of line-level synced lyrics (LRC) for Spotify tracks whose
+$pretty_name is a set of line-level synced lyrics (LRC) for Spotify tracks whose
 timings were checked by ear against the actual Spotify recording. Each track's
 candidate timings come from [LRCLIB](https://lrclib.net); a person listened to
 the recording with each candidate and either accepted the best one or rejected
@@ -85,7 +86,7 @@ accepted set may favor timings it already agrees with.
 | `lrclib_duration_s`  | float        | LRCLIB duration (whole seconds)                |
 | `synced_lyrics`      | string       | The accepted LRC, as published on LRCLIB       |
 | `lines`              | list         | Parsed lines: `start`, `end` (seconds), `text` |
-
+$audio_field
 A line's `end` is the next line's start, or the start of a blank LRC line that
 marks an instrumental gap.
 
@@ -102,9 +103,7 @@ marks an instrumental gap.
 
 ## Audio
 
-Audio is not included. Timings refer to the Spotify recording identified by
-`spotify_track_id`, measured from its start. Other releases of the same song,
-such as remasters or radio edits, can be offset or edited differently.
+$audio_section
 
 ## Limitations
 

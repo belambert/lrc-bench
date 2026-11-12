@@ -187,3 +187,16 @@ def test_build_writes_card_with_baseline(data):
     assert "| Tracks | 1 |" in card and "| Lyric lines | 2 |" in card
     # offsets +0.2 (in window) and -1.3 (late): half the lines
     assert "| Lines in window | 50.0% |" in card
+
+
+def test_build_writes_audio_card_variant(data):
+    d, _ = data
+    decisions.record(d, TID, 2)
+    pipeline.build(d)
+    plain, audio = (d / pipeline.CARD).read_text(), (
+        d / pipeline.AUDIO_CARD
+    ).read_text()
+    assert "pretty_name: LRC-Bench\n" in plain and "Audio is not included" in plain
+    assert "| `audio`" not in plain and "- audio\n" not in plain
+    assert "pretty_name: LRC-Bench Audio" in audio and "| `audio`" in audio
+    assert "Audio is not included" not in audio and "$" not in audio

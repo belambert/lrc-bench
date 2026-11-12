@@ -46,7 +46,9 @@ lyrics-to-audio alignment benchmark on the Hugging Face Hub (private).
    the template in `src/lrc_bench/dataset_card.md`, filling in the counts
    and the MMS baseline score so they always match the data.
 7. **push**: uploads `data/dataset.jsonl` and the card to the Hub, replacing
-   what's there, as a private dataset by default.
+   what's there, as a private dataset by default. With `--with-audio` it also
+   embeds each track's FLAC and uses the audio variant of the card
+   (`data/README.audio.md`); it refuses to combine that with `--public`.
 
 ## Setup
 
@@ -72,6 +74,7 @@ Log in to the Hub before pushing:
     uv run lrc-bench review
     uv run lrc-bench build
     uv run lrc-bench push blambert/lrc-bench
+    uv run lrc-bench push blambert/lrc-bench-audio --with-audio
 
 `build` and `push` work on all playlists at once; the other stages take one
 playlist's directory with `--data data/<playlist-id>`.
@@ -142,7 +145,8 @@ sound would leak into the capture.
 ## Caveats
 
 - Lyrics are copyrighted, which is why `push` creates a private dataset unless
-  you pass `--public`. Recordings stay local and are never uploaded.
+  you pass `--public`. Recordings are only uploaded with `--with-audio`, which
+  always keeps the dataset private; don't share access to it.
 - Recording your own stream violates Spotify's Terms of Service (see spt-dl).
 - Some LRCLIB entries for a track share timings to the hundredth of a second,
   differing only in case or punctuation, so they are likely copies and share
