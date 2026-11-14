@@ -9,6 +9,8 @@ lyrics-to-audio alignment benchmark on the Hugging Face Hub (private).
     Spotify playlist ──► tracks ──► LRCLIB candidates ──► spt-dl recording
                                                                │
           dataset ◄── build ◄── review by ear ◄── forced alignment (a hint)
+             │
+             └──► separate (Demucs vocals) ──► push, with or without audio
 
 ## How It Works
 
@@ -44,11 +46,19 @@ lyrics-to-audio alignment benchmark on the Hugging Face Hub (private).
    `data/dataset.jsonl`. A track reviewed in several playlists keeps its most
    recent decision. It also renders the dataset card, `data/README.md`, from
    the template in `src/lrc_bench/dataset_card.md`, filling in the counts
-   and the MMS baseline score so they always match the data.
-7. **push**: uploads `data/dataset.jsonl` and the card to the Hub, replacing
+   and the MMS baseline score so they always match the data, plus a variant
+   for each kind of embedded audio.
+7. **separate** (optional): extracts the vocals stem of every dataset track
+   with a Demucs model, `htdemucs` or `htdemucs_ft` (the fine-tuned bag of
+   four, about four times slower), into `.cache/vocals/<model>/<track-id>.flac`
+   at 44.1 kHz stereo. The stems keep the recording's length and start, so the
+   timings apply unchanged. It skips stems that already exist.
+8. **push**: uploads `data/dataset.jsonl` and the card to the Hub, replacing
    what's there, as a private dataset by default. With `--with-audio` it also
-   embeds each track's FLAC and uses the audio variant of the card
-   (`data/README.audio.md`); it refuses to combine that with `--public`.
+   embeds each track's recording, and with `--vocals <model>` that model's
+   vocals stems instead; each uses its own card variant
+   (`data/README.mix.md`, `data/README.<model>.md`). It refuses to combine
+   either with `--public`.
 
 ## Setup
 
@@ -75,12 +85,17 @@ Log in to the Hub before pushing:
     uv run lrc-bench build
     uv run lrc-bench push blambert/lrc-bench
     uv run lrc-bench push blambert/lrc-bench-audio --with-audio
+    uv run lrc-bench separate htdemucs
+    uv run lrc-bench push blambert/lrc-bench-vocals-htdemucs --vocals htdemucs
+    uv run lrc-bench separate htdemucs_ft
+    uv run lrc-bench push blambert/lrc-bench-vocals-htdemucs-ft --vocals htdemucs_ft
 
-`build` and `push` work on all playlists at once; the other stages take one
+`build`, `separate`, and `push` work on all playlists at once; the other stages take one
 playlist's directory with `--data data/<playlist-id>`.
 
-Intermediate files go to `data/` (`--data`) and recordings to `.cache/audio/`
-(`--audio`, spt-dl's `<track-id>.flac` cache). Every stage takes `--help`.
+Intermediate files go to `data/` (`--data`), recordings to `.cache/audio/`
+(`--audio`, spt-dl's `<track-id>.flac` cache), and vocals stems to
+`.cache/vocals/`. Every stage takes `--help`.
 Give each playlist its own `--data` directory, such as
 `data/<playlist-id>`, because `tracks` overwrites that directory's track
 list. All playlists share the recording cache.
@@ -145,8 +160,9 @@ sound would leak into the capture.
 ## Caveats
 
 - Lyrics are copyrighted, which is why `push` creates a private dataset unless
-  you pass `--public`. Recordings are only uploaded with `--with-audio`, which
-  always keeps the dataset private; don't share access to it.
+  you pass `--public`. Recordings and stems are only uploaded with
+  `--with-audio` or `--vocals`, which always keep the dataset private; don't
+  share access to them.
 - Recording your own stream violates Spotify's Terms of Service (see spt-dl).
 - Some LRCLIB entries for a track share timings to the hundredth of a second,
   differing only in case or punctuation, so they are likely copies and share

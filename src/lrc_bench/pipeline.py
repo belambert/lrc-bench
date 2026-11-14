@@ -19,8 +19,8 @@ TRACKS, CANDIDATES, ALIGNMENTS, DATASET = (
     "alignments.jsonl",
     "dataset.jsonl",
 )
-# Hub dataset cards, written by build next to dataset.jsonl
-CARD, AUDIO_CARD = "README.md", "README.audio.md"
+# demucs models whose vocals stems can stand in for the recordings
+SEPARATORS = ("htdemucs", "htdemucs_ft")
 
 
 def fetch_tracks(playlist: str, data: Path) -> int:
@@ -121,6 +121,32 @@ def settled(path: Path, quiet_s: float = 60.0) -> bool:
     return path.exists() and time.time() - path.stat().st_mtime >= quiet_s
 
 
+def separate(data: Path, audio: Path, out: Path, model: str, device: str) -> int:
+    """Write the vocals stem of each dataset track's recording to out; returns how many new."""
+    import soundfile as sf
+
+    from .verify import Separator
+
+    todo = [
+        r["spotify_track_id"]
+        for r in read(data / DATASET)
+        if not (out / f"{r['spotify_track_id']}.flac").exists()
+    ]
+    if not todo:
+        return 0
+
+    out.mkdir(parents=True, exist_ok=True)
+    sep = Separator(model, device)
+    for n, tid in enumerate(todo, 1):
+        voc = sep.vocals(audio / f"{tid}.flac").clamp(-1, 1)
+        # write aside and rename, so an interrupted run never leaves a partial stem
+        part = out / f"{tid}.part.flac"
+        sf.write(part, voc.T.numpy(), sep.sr, format="FLAC", subtype="PCM_24")
+        part.rename(out / f"{tid}.flac")
+        log.info("[%d/%d] separated %s", n, len(todo), tid)
+    return len(todo)
+
+
 def build(root: Path) -> tuple[int, int]:
     """Write every playlist's accepted versions to root/dataset.jsonl.
 
@@ -143,9 +169,14 @@ def build(root: Path) -> tuple[int, int]:
             r = next(Record(**d) for d in c["candidates"] if d["id"] == lid)
             rows.append(row(Track(**c["track"]), r))
     write(root / DATASET, rows)
-    (root / CARD).write_text(card.render(rows, len(latest), aligned))
-    (root / AUDIO_CARD).write_text(card.render(rows, len(latest), aligned, audio=True))
+    for v in card.VARIANTS:
+        card_path(root, v).write_text(card.render(rows, len(latest), aligned, v))
     return len(rows), len(latest)
+
+
+def card_path(data: Path, variant: str | None = None) -> Path:
+    """Where build writes a card variant: README.md, or README.<variant>.md."""
+    return data / (f"README.{variant}.md" if variant else "README.md")
 
 
 def alignments(data: Path) -> dict[str, dict[int, dict]]:
@@ -182,8 +213,17 @@ def row(t: Track, r: Record) -> dict:
     }
 
 
-def push(data: Path, repo: str, private: bool, audio: Path | None = None) -> int:
-    """Upload dataset.jsonl and its card; with `audio`, embed each track's FLAC too."""
+def push(
+    data: Path,
+    repo: str,
+    private: bool,
+    audio: Path | None = None,
+    variant: str | None = None,
+) -> int:
+    """Upload dataset.jsonl and its card; with `audio`, embed each track's FLAC from it.
+
+    `variant` names the card describing that audio (see card.VARIANTS).
+    """
     from datasets import Audio, Dataset
     from huggingface_hub import HfApi
 
@@ -202,7 +242,7 @@ def push(data: Path, repo: str, private: bool, audio: Path | None = None) -> int
     ds.push_to_hub(repo, private=private)
     # push_to_hub writes a bare card; replace it with the generated one
     HfApi().upload_file(
-        path_or_fileobj=data / (AUDIO_CARD if audio else CARD),
+        path_or_fileobj=card_path(data, variant),
         path_in_repo="README.md",
         repo_id=repo,
         repo_type="dataset",
