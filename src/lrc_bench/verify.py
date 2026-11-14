@@ -83,10 +83,17 @@ class Separator:
     """A Demucs source-separation model (e.g. htdemucs, htdemucs_ft); reuse across tracks."""
 
     def __init__(self, model: str = "htdemucs", device: str = "auto"):
+        from demucs.apply import BagOfModels
         from demucs.pretrained import get_model
 
+        m = get_model(model)
+        if isinstance(m, BagOfModels):
+            # htdemucs_ft weights each model for one source; run only the vocals one
+            v = m.sources.index("vocals")
+            if len(only := [s for s, w in zip(m.models, m.weights) if w[v]]) == 1:
+                m = only[0]
         self.device = pick_device(device)
-        self.model = get_model(model).to(self.device).eval()
+        self.model = m.to(self.device).eval()
         self.sr = self.model.samplerate
 
     def vocals(self, path: Path):

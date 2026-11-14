@@ -43,8 +43,9 @@ ABOUT = {
     "htdemucs": """`htdemucs` is Hybrid Transformer Demucs v4, the same model
 the MMS baseline separates vocals with.""",
     "htdemucs_ft": """`htdemucs_ft` is Hybrid Transformer Demucs v4 fine-tuned
-per source, a bag of four models; it is about four times slower than
-`htdemucs` and usually separates a little more cleanly.""",
+per source, a bag of four models; only its vocals model was run, which gives
+the bag's vocals output. It usually separates a little more cleanly than
+`htdemucs`.""",
 }
 
 FIELD = "| `audio`              | audio        | {:<46} |\n"

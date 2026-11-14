@@ -49,8 +49,8 @@ lyrics-to-audio alignment benchmark on the Hugging Face Hub (private).
    and the MMS baseline score so they always match the data, plus a variant
    for each kind of embedded audio.
 7. **separate** (optional): extracts the vocals stem of every dataset track
-   with a Demucs model, `htdemucs` or `htdemucs_ft` (the fine-tuned bag of
-   four, about four times slower), into `.cache/vocals/<model>/<track-id>.flac`
+   with a Demucs model, `htdemucs` or `htdemucs_ft` (a fine-tuned bag of four,
+   of which only the vocals model runs), into `.cache/vocals/<model>/<track-id>.flac`
    at 44.1 kHz stereo. The stems keep the recording's length and start, so the
    timings apply unchanged. It skips stems that already exist.
 8. **push**: uploads `data/dataset.jsonl` and the card to the Hub, replacing
