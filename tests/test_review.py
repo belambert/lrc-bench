@@ -182,7 +182,7 @@ def test_build_writes_card_with_baseline(data):
     )
     decisions.record(d, TID, 2)
     pipeline.build(d)
-    card = (d / pipeline.CARD).read_text()
+    card = pipeline.card_path(d).read_text()
     assert "pretty_name: LRC-Bench" in card and "$" not in card
     assert "| Tracks | 1 |" in card and "| Lyric lines | 2 |" in card
     # offsets +0.2 (in window) and -1.3 (late): half the lines
@@ -193,10 +193,12 @@ def test_build_writes_audio_card_variant(data):
     d, _ = data
     decisions.record(d, TID, 2)
     pipeline.build(d)
-    plain, audio = (d / pipeline.CARD).read_text(), (
-        d / pipeline.AUDIO_CARD
-    ).read_text()
+    plain, audio, vocals = (
+        pipeline.card_path(d, v).read_text() for v in (None, "mix", "htdemucs_ft")
+    )
     assert "pretty_name: LRC-Bench\n" in plain and "Audio is not included" in plain
     assert "| `audio`" not in plain and "- audio\n" not in plain
     assert "pretty_name: LRC-Bench Audio" in audio and "| `audio`" in audio
     assert "Audio is not included" not in audio and "$" not in audio
+    assert "pretty_name: LRC-Bench Vocals (htdemucs_ft)" in vocals
+    assert "Demucs `htdemucs_ft`" in vocals and "$" not in vocals

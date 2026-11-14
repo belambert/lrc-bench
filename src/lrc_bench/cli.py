@@ -1,4 +1,4 @@
-"""Command line for the pipeline: tracks → match → record → align → review → build → push."""
+"""Command line: tracks → match → record → align → review → build → separate → push."""
 
 import logging
 from pathlib import Path
@@ -11,7 +11,8 @@ from . import pipeline, review
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 Data = Annotated[Path, typer.Option(help="Directory for pipeline JSONL files.")]
 Audio = Annotated[Path, typer.Option(help="spt-dl recording cache (<track-id>.flac).")]
-DATA, AUDIO = Path("data"), Path(".cache/audio")
+Device = Annotated[str, typer.Option(help="auto, cpu, mps, or cuda.")]
+DATA, AUDIO, VOCALS = Path("data"), Path(".cache/audio"), Path(".cache/vocals")
 
 
 @app.callback()
@@ -56,7 +57,7 @@ def record(
 def align(
     data: Data = DATA,
     audio: Audio = AUDIO,
-    device: Annotated[str, typer.Option(help="auto, cpu, mps, or cuda.")] = "auto",
+    device: Device = "auto",
 ) -> None:
     """Force-align every candidate's lyrics to its recording, as a hint for review."""
     n, missing = pipeline.align(data, audio, device)
@@ -72,6 +73,22 @@ def review_(
 ) -> None:
     """Listen to each recording and accept or reject its LRCLIB timings (local server)."""
     review.serve(data, audio, port, open_browser)
+
+
+@app.command()
+def separate(
+    model: Annotated[str, typer.Argument(help="htdemucs or htdemucs_ft.")],
+    data: Annotated[Path, typer.Option(help="Where build wrote dataset.jsonl.")] = DATA,
+    audio: Audio = AUDIO,
+    vocals: Annotated[
+        Path, typer.Option(help="Stem cache; stems go to <vocals>/<model>/.")
+    ] = VOCALS,
+    device: Device = "auto",
+) -> None:
+    """Separate the vocals of every dataset track with a Demucs model, for push --vocals."""
+    check_model(model)
+    n = pipeline.separate(data, audio, vocals / model, model, device)
+    typer.echo(f"separated {n} tracks → {vocals / model}")
 
 
 @app.command()
@@ -96,12 +113,34 @@ def push(
         bool,
         typer.Option(help="Embed each track's recording (copyrighted; keep private)."),
     ] = False,
+    vocals: Annotated[
+        str | None,
+        typer.Option(
+            help="Embed this Demucs model's vocals stems instead (implies --with-audio)."
+        ),
+    ] = None,
     audio: Audio = AUDIO,
+    stems: Annotated[
+        Path, typer.Option(help="Stem cache written by separate.")
+    ] = VOCALS,
 ) -> None:
     """Upload the combined dataset and its card to the Hub, replacing them (private by default)."""
+    if vocals:
+        check_model(vocals)
+        with_audio, audio = True, stems / vocals
     if with_audio and public:
         raise typer.BadParameter("refusing to publish copyrighted recordings publicly")
     n = pipeline.push(
-        data, repo, private=not public, audio=audio if with_audio else None
+        data,
+        repo,
+        private=not public,
+        audio=audio if with_audio else None,
+        variant=vocals or ("mix" if with_audio else None),
     )
-    typer.echo(f"pushed {n} rows{' with audio' if with_audio else ''} to {repo}")
+    what = f" with {vocals} vocals" if vocals else " with audio" if with_audio else ""
+    typer.echo(f"pushed {n} rows{what} to {repo}")
+
+
+def check_model(model: str) -> None:
+    if model not in pipeline.SEPARATORS:
+        raise typer.BadParameter(f"choose one of {', '.join(pipeline.SEPARATORS)}")

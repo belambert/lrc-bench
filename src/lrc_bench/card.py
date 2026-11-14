@@ -6,28 +6,56 @@ from string import Template
 
 from .verify import GOOD
 
+# card variants by what the `audio` column holds: None (no audio), the mix, or a
+# Demucs model's vocals stem
+VARIANTS = (None, "mix", "htdemucs", "htdemucs_ft")
+
 NO_AUDIO = """Audio is not included. Timings refer to the Spotify recording identified by
 `spotify_track_id`, measured from its start. Other releases of the same song,
 such as remasters or radio edits, can be offset or edited differently."""
 
-WITH_AUDIO = """The `audio` column holds each track's recording: 48 kHz stereo FLAC captured
-from the Spotify desktop app, cut to start exactly at the track's 0:00, so the
-timings are measured from the first sample. The recordings are copyrighted and
-were made for private research use; do not redistribute them. Decoding needs
-an audio backend for `datasets` (`torchcodec`); load with
+LOADING = """Decoding needs an audio backend for `datasets` (`torchcodec`); load with
 `.cast_column("audio", Audio(decode=False))` to get the raw FLAC bytes."""
 
-AUDIO_FIELD = (
-    "| `audio`              | audio        "
-    "| 48 kHz stereo FLAC of the Spotify recording    |\n"
+MIX = f"""The `audio` column holds each track's recording: 48 kHz stereo FLAC captured
+from the Spotify desktop app, cut to start exactly at the track's 0:00, so the
+timings are measured from the first sample. The recordings are copyrighted and
+were made for private research use; do not redistribute them.
+
+{LOADING}"""
+
+VOCALS = Template(
+    f"""The `audio` column holds the vocals stem of each track's recording, separated
+with Demucs `$model`. $about
+
+The recordings are 48 kHz stereo captures from the Spotify desktop app, cut to
+start exactly at the track's 0:00. The stems are 16-bit, 44.1 kHz stereo FLAC
+(Demucs's native rate), the same length and starting at the same instant, so
+the timings apply unchanged. Separation leaves some bleed from other instruments and can
+thin out quiet, whispered, or heavily processed vocals. The recordings and
+stems are copyrighted and were made for private research use; do not
+redistribute them.
+
+{LOADING}"""
 )
+
+ABOUT = {
+    "htdemucs": """`htdemucs` is Hybrid Transformer Demucs v4, the same model
+the MMS baseline separates vocals with.""",
+    "htdemucs_ft": """`htdemucs_ft` is Hybrid Transformer Demucs v4 fine-tuned
+per source, a bag of four models; only its vocals model was run, which gives
+the bag's vocals output. It usually separates a little more cleanly than
+`htdemucs`.""",
+}
+
+FIELD = "| `audio`              | audio        | {:<46} |\n"
 
 
 def render(
     rows: list[dict],
     reviewed: int,
     aligned: dict[str, dict[int, dict]],
-    audio: bool = False,
+    audio: str | None = None,
 ) -> str:
     """Fill the card template; `aligned` maps track ID to LRCLIB ID to alignment."""
     offs, n_lines = [], 0
@@ -45,10 +73,7 @@ def render(
     pct = lambda x: f"{x:.1%}" if n_lines else "n/a"
     page = files(__package__).joinpath("dataset_card.md").read_text()
     return Template(page).substitute(
-        pretty_name="LRC-Bench Audio" if audio else "LRC-Bench",
-        audio_tags="- audio" if audio else "",
-        audio_field=AUDIO_FIELD if audio else "",
-        audio_section=WITH_AUDIO if audio else NO_AUDIO,
+        **audio_parts(audio),
         tracks=len(rows),
         lines=n_lines,
         hours=f"{sum(r['duration_ms'] for r in rows) / 3.6e6:.1f}",
@@ -60,4 +85,31 @@ def render(
         baseline_coverage=pct(len(offs) / max(n_lines, 1)),
         baseline_median=f"{statistics.median(abs_offs):.2f}",
         baseline_mae=f"{statistics.mean(abs_offs):.2f}",
+    )
+
+
+def audio_parts(audio: str | None) -> dict[str, str]:
+    """The template fields that depend on the card variant."""
+    if audio is None:
+        return dict(
+            pretty_name="LRC-Bench",
+            audio_tags="",
+            audio_field="",
+            audio_section=NO_AUDIO,
+        )
+    if audio == "mix":
+        name, note, section = (
+            "LRC-Bench Audio",
+            "48 kHz stereo FLAC of the Spotify recording",
+            MIX,
+        )
+    else:
+        name = f"LRC-Bench Vocals ({audio})"
+        note = f"Vocals stem ({audio}), 44.1 kHz FLAC"
+        section = VOCALS.substitute(model=audio, about=ABOUT[audio])
+    return dict(
+        pretty_name=name,
+        audio_tags="- audio",
+        audio_field=FIELD.format(note),
+        audio_section=section,
     )
