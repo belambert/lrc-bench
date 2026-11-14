@@ -3,16 +3,28 @@
 A tool for manually verifying LRCLIB synced lyrics against the actual Spotify
 audio. You listen to each recording with its LRCLIB timings, accept the right
 version or reject them all, and the accepted pairs of Spotify track ID and LRC
-become [LRC-Bench](https://huggingface.co/datasets/blambert/lrc-bench), a
-lyrics-to-audio alignment benchmark on the Hugging Face Hub (private).
+become LRC-Bench, a lyrics-to-audio alignment benchmark on the Hugging Face
+Hub.
+
+## Datasets
+
+All four are private and hold the same 55 tracks and timings; they differ only
+in the audio.
+
+| Dataset                                                                                                        | Audio                                         |
+|----------------------------------------------------------------------------------------------------------------|-----------------------------------------------|
+| [blambert/lrc-bench](https://huggingface.co/datasets/blambert/lrc-bench)                                       | None; timings refer to the Spotify track      |
+| [blambert/lrc-bench-audio](https://huggingface.co/datasets/blambert/lrc-bench-audio)                           | The Spotify recording, 48 kHz stereo FLAC     |
+| [blambert/lrc-bench-vocals-htdemucs](https://huggingface.co/datasets/blambert/lrc-bench-vocals-htdemucs)       | Vocals stem from `htdemucs`, 44.1 kHz FLAC    |
+| [blambert/lrc-bench-vocals-htdemucs-ft](https://huggingface.co/datasets/blambert/lrc-bench-vocals-htdemucs-ft) | Vocals stem from `htdemucs_ft`, 44.1 kHz FLAC |
+
+## How It Works
 
     Spotify playlist ──► tracks ──► LRCLIB candidates ──► spt-dl recording
                                                                │
           dataset ◄── build ◄── review by ear ◄── forced alignment (a hint)
              │
              └──► separate (Demucs vocals) ──► push, with or without audio
-
-## How It Works
 
 1. **tracks**: reads the playlist from Spotify's public embed page (no API
    keys). This gives each track's ID, title, artists, and exact duration in ms.
