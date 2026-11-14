@@ -141,7 +141,7 @@ def separate(data: Path, audio: Path, out: Path, model: str, device: str) -> int
         voc = sep.vocals(audio / f"{tid}.flac").clamp(-1, 1)
         # write aside and rename, so an interrupted run never leaves a partial stem
         part = out / f"{tid}.part.flac"
-        sf.write(part, voc.T.numpy(), sep.sr, format="FLAC", subtype="PCM_24")
+        sf.write(part, voc.T.numpy(), sep.sr, format="FLAC", subtype="PCM_16")
         part.rename(out / f"{tid}.flac")
         log.info("[%d/%d] separated %s", n, len(todo), tid)
     return len(todo)

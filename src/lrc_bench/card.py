@@ -29,9 +29,9 @@ VOCALS = Template(
 with Demucs `$model`. $about
 
 The recordings are 48 kHz stereo captures from the Spotify desktop app, cut to
-start exactly at the track's 0:00. The stems are 44.1 kHz stereo FLAC (Demucs's
-native rate), the same length and starting at the same instant, so the timings
-apply unchanged. Separation leaves some bleed from other instruments and can
+start exactly at the track's 0:00. The stems are 16-bit, 44.1 kHz stereo FLAC
+(Demucs's native rate), the same length and starting at the same instant, so
+the timings apply unchanged. Separation leaves some bleed from other instruments and can
 thin out quiet, whispered, or heavily processed vocals. The recordings and
 stems are copyrighted and were made for private research use; do not
 redistribute them.
