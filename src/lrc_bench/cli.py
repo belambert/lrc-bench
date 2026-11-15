@@ -6,7 +6,9 @@ from typing import Annotated
 
 import typer
 
-from . import pipeline, review
+from . import dataset, pipeline, review
+from .align import SEPARATORS
+from .store import DATASET
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 Data = Annotated[Path, typer.Option(help="Directory for pipeline JSONL files.")]
@@ -98,8 +100,8 @@ def build(
     ] = DATA,
 ) -> None:
     """Combine every playlist's accepted LRCLIB versions into dataset.jsonl and its card."""
-    kept, total = pipeline.build(data)
-    typer.echo(f"{kept} accepted of {total} reviewed → {data / pipeline.DATASET}")
+    kept, total = dataset.build(data)
+    typer.echo(f"{kept} accepted of {total} reviewed → {data / DATASET}")
 
 
 @app.command()
@@ -130,7 +132,7 @@ def push(
         with_audio, audio = True, stems / vocals
     if with_audio and public:
         raise typer.BadParameter("refusing to publish copyrighted recordings publicly")
-    n = pipeline.push(
+    n = dataset.push(
         data,
         repo,
         private=not public,
@@ -142,5 +144,5 @@ def push(
 
 
 def check_model(model: str) -> None:
-    if model not in pipeline.SEPARATORS:
-        raise typer.BadParameter(f"choose one of {', '.join(pipeline.SEPARATORS)}")
+    if model not in SEPARATORS:
+        raise typer.BadParameter(f"choose one of {', '.join(SEPARATORS)}")

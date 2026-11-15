@@ -1,7 +1,7 @@
 import math
 
 from lrc_bench.lrc import Line
-from lrc_bench.verify import Window, metrics
+from lrc_bench.metrics import Window, metrics
 
 LINES = [Line(float(i), float(i + 1), f"l{i}") for i in range(10)]
 

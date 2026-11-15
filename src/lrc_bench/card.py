@@ -4,11 +4,12 @@ import statistics
 from importlib.resources import files
 from string import Template
 
-from .verify import GOOD
+from .align import SEPARATORS
+from .metrics import GOOD
 
 # card variants by what the `audio` column holds: None (no audio), the mix, or a
 # Demucs model's vocals stem
-VARIANTS = (None, "mix", "htdemucs", "htdemucs_ft")
+VARIANTS = (None, "mix", *SEPARATORS)
 
 NO_AUDIO = """Audio is not included. Timings refer to the Spotify recording identified by
 `spotify_track_id`, measured from its start. Other releases of the same song,
@@ -71,7 +72,7 @@ def render(
     abs_offs = [abs(o) for o in offs] or [float("nan")]
 
     pct = lambda x: f"{x:.1%}" if n_lines else "n/a"
-    page = files(__package__).joinpath("dataset_card.md").read_text()
+    page = files(__package__).joinpath("templates/dataset_card.md").read_text()
     return Template(page).substitute(
         **audio_parts(audio),
         tracks=len(rows),

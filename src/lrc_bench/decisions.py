@@ -6,9 +6,10 @@ comparing; they don't affect the dataset. Keeping the history makes changing
 your mind safe.
 """
 
-import json
 from datetime import UTC, datetime
 from pathlib import Path
+
+from .store import append, read
 
 DECISIONS, MARKS = "decisions.jsonl", "marks.jsonl"
 
@@ -23,12 +24,7 @@ def latest_timed(data: Path) -> dict[str, tuple[int | None, str]]:
     path = data / DECISIONS
     if not path.exists():
         return {}
-    out: dict[str, tuple[int | None, str]] = {}
-    with open(path) as f:
-        for line in filter(str.strip, f):
-            d = json.loads(line)
-            out[d["track_id"]] = (d["lrclib_id"], d["at"])
-    return out
+    return {d["track_id"]: (d["lrclib_id"], d["at"]) for d in read(path)}
 
 
 def record(data: Path, track_id: str, lrclib_id: int | None) -> None:
@@ -41,11 +37,9 @@ def bad_versions(data: Path) -> dict[str, set[int]]:
     if not path.exists():
         return {}
     out: dict[str, set[int]] = {}
-    with open(path) as f:
-        for line in filter(str.strip, f):
-            d = json.loads(line)
-            s = out.setdefault(d["track_id"], set())
-            (s.add if d["bad"] else s.discard)(d["lrclib_id"])
+    for d in read(path):
+        s = out.setdefault(d["track_id"], set())
+        (s.add if d["bad"] else s.discard)(d["lrclib_id"])
     return out
 
 
@@ -54,6 +48,4 @@ def mark(data: Path, track_id: str, lrclib_id: int, bad: bool) -> None:
 
 
 def _append(path: Path, entry: dict) -> None:
-    entry["at"] = datetime.now(UTC).isoformat(timespec="seconds")
-    with open(path, "a") as f:
-        f.write(json.dumps(entry) + "\n")
+    append(path, entry | {"at": datetime.now(UTC).isoformat(timespec="seconds")})

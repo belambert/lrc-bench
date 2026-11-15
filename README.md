@@ -57,7 +57,7 @@ in the audio.
 6. **build**: combines every playlist's accepted versions under `data/` into
    `data/dataset.jsonl`. A track reviewed in several playlists keeps its most
    recent decision. It also renders the dataset card, `data/README.md`, from
-   the template in `src/lrc_bench/dataset_card.md`, filling in the counts
+   the template in `src/lrc_bench/templates/dataset_card.md`, filling in the counts
    and the MMS baseline score so they always match the data, plus a variant
    for each kind of embedded audio.
 7. **separate** (optional): extracts the vocals stem of every dataset track
@@ -191,3 +191,22 @@ sound would leak into the capture.
 CI runs lint and the tests on pushes to `main` and on pull requests. The tests
 install the package without extras, because the private spt-dl git dependency
 isn't reachable from CI.
+
+The package in `src/lrc_bench/` is laid out by job:
+
+```
+cli.py        commands; each calls into one module below
+spotify.py    playlist and track metadata from Spotify's embed page
+lrclib.py     LRCLIB search client
+match.py      which LRCLIB records match a Spotify track
+lrc.py        LRC parsing
+store.py      a playlist's data directory: JSONL files and readers
+decisions.py  review decisions and marks (append-only logs)
+pipeline.py   collection stages: tracks, match, record, align, separate
+align.py      Demucs separation and MMS forced alignment (needs torch)
+metrics.py    scores aligned starts against the LRC's timings
+review.py     the local review server
+dataset.py    build the dataset and push it to the Hub
+card.py       render the dataset card
+templates/    player.html and dataset_card.md
+```
