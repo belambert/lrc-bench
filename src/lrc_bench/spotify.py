@@ -5,8 +5,9 @@ import re
 import urllib.request
 from dataclasses import dataclass
 
+from . import UA
+
 EMBED = "https://open.spotify.com/embed/{kind}/{id}"
-UA = "lrc-bench/0.1"
 _REF = re.compile(
     r"(?:spotify:|open\.spotify\.com/(?:intl-\w+/)?)?(track|playlist)?[:/]?([A-Za-z0-9]{22})"
 )

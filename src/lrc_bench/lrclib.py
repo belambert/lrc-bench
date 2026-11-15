@@ -7,8 +7,9 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 
+from . import UA
+
 API = "https://lrclib.net/api"
-UA = "lrc-bench/0.1"
 
 
 @dataclass
