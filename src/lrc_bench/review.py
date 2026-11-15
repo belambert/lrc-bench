@@ -13,8 +13,9 @@ from importlib.resources import files
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import decisions, lrc, pipeline
-from .verify import GOOD, metrics
+from . import decisions, lrc
+from .metrics import GOOD, metrics
+from .store import CANDIDATES, alignments, read, settled
 
 _AUDIO = re.compile(r"/audio/([A-Za-z0-9]{22})\.flac")
 _RANGE = re.compile(r"bytes=(\d*)-(\d*)")
@@ -23,7 +24,7 @@ CHUNK = 1 << 16
 
 def serve(data: Path, audio: Path, port: int = 8765, open_browser: bool = True) -> None:
     """Run the review page until interrupted."""
-    page = files(__package__).joinpath("player.html").read_bytes()
+    page = files(__package__).joinpath("templates/player.html").read_bytes()
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
@@ -115,12 +116,12 @@ def serve(data: Path, audio: Path, port: int = 8765, open_browser: bool = True) 
 
 def payload(data: Path, audio: Path) -> list[dict]:
     """Every recorded track with candidates, its versions, alignment hints, and status."""
-    aligned = pipeline.alignments(data)
+    aligned = alignments(data)
     dec, bad = decisions.latest(data), decisions.bad_versions(data)
     out = []
-    for r in pipeline.read(data / pipeline.CANDIDATES):
+    for r in read(data / CANDIDATES):
         t = r["track"]
-        if not r["candidates"] or not pipeline.settled(audio / f"{t['id']}.flac"):
+        if not r["candidates"] or not settled(audio / f"{t['id']}.flac"):
             continue
         dur = t["duration_ms"] / 1000
         versions = [
@@ -163,7 +164,7 @@ def version(c: dict, duration: float, res: dict | None) -> dict:
 def candidate_ids(data: Path) -> dict[str, set[int]]:
     return {
         r["track"]["id"]: {c["id"] for c in r["candidates"]}
-        for r in pipeline.read(data / pipeline.CANDIDATES)
+        for r in read(data / CANDIDATES)
     }
 
 
