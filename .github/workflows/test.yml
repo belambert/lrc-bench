@@ -9,8 +9,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
       # install without extras: `uv sync` would resolve the private spt-dl git dependency
       - run: uv venv && uv pip install -e . pytest
       - run: uv run --no-sync pytest
