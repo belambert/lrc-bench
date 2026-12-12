@@ -5,7 +5,7 @@ from pathlib import Path
 from . import card, decisions, lrc
 from .lrclib import Record
 from .spotify import Track
-from .store import CANDIDATES, DATASET, alignments, playlists, read, write
+from .store import CANDIDATES, DATASET, playlists, read, write
 
 
 def build(root: Path) -> tuple[int, int]:
@@ -15,14 +15,11 @@ def build(root: Path) -> tuple[int, int]:
     several playlists keeps its most recent decision.
     """
     latest: dict[str, tuple[str, int | None, dict]] = {}  # tid -> (at, lid, cands)
-    aligned: dict[str, dict[int, dict]] = {}
     for pl in playlists(root):
         cands = {r["track"]["id"]: r for r in read(pl / CANDIDATES)}
         for tid, (lid, at) in decisions.latest_timed(pl).items():
             if tid not in latest or at > latest[tid][0]:
                 latest[tid] = (at, lid, cands[tid])
-        for tid, by_lid in alignments(pl).items():
-            aligned.setdefault(tid, {}).update(by_lid)
 
     rows = []
     for at, lid, c in latest.values():
@@ -31,7 +28,7 @@ def build(root: Path) -> tuple[int, int]:
             rows.append(row(Track(**c["track"]), r))
     write(root / DATASET, rows)
     for v in card.VARIANTS:
-        card_path(root, v).write_text(card.render(rows, len(latest), aligned, v))
+        card_path(root, v).write_text(card.render(rows, len(latest), v))
     return len(rows), len(latest)
 
 

@@ -54,26 +54,6 @@ late reads wrong, so the accepted timestamps tend to sit a little ahead of the
 sung onset. A prediction a few tenths of a second after the reference is
 expected; one before it is not.
 
-## Baseline
-
-The MMS forced aligner (`torchaudio.pipelines.MMS_FA`, lyrics romanized with
-uroman) run on vocals separated with Demucs `htdemucs`:
-
-| Metric | MMS baseline |
-|---|---|
-| Lines in window | $baseline_good |
-| Lines predicted | $baseline_coverage |
-| Median \|*d*\| | $baseline_median s |
-| Mean \|*d*\| | $baseline_mae s |
-
-The mean is much larger than the median because the aligner sometimes loses
-its place in sparse or held vocals and is several seconds off for a run of
-lines.
-
-This baseline is optimistic. Its alignments were shown to the annotator as a
-hint during review, and candidates were ordered by agreement with it, so the
-accepted set may favor timings it already agrees with.
-
 ## Data Fields
 
 | Column               | Type         | Notes                                          |

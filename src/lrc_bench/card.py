@@ -1,11 +1,10 @@
 """Render the Hub dataset card from the built rows, so its numbers never go stale."""
 
-import statistics
 from importlib.resources import files
 from string import Template
 
-from .align import SEPARATORS
 from .metrics import GOOD
+from .separate import SEPARATORS
 
 # card variants by what the `audio` column holds: None (no audio), the mix, or a
 # Demucs model's vocals stem
@@ -41,8 +40,7 @@ redistribute them.
 )
 
 ABOUT = {
-    "htdemucs": """`htdemucs` is Hybrid Transformer Demucs v4, the same model
-the MMS baseline separates vocals with.""",
+    "htdemucs": """`htdemucs` is Hybrid Transformer Demucs v4.""",
     "htdemucs_ft": """`htdemucs_ft` is Hybrid Transformer Demucs v4 fine-tuned
 per source, a bag of four models; only its vocals model was run, which gives
 the bag's vocals output. It usually separates a little more cleanly than
@@ -52,40 +50,18 @@ the bag's vocals output. It usually separates a little more cleanly than
 FIELD = "| `audio`              | audio        | {:<46} |\n"
 
 
-def render(
-    rows: list[dict],
-    reviewed: int,
-    aligned: dict[str, dict[int, dict]],
-    audio: str | None = None,
-) -> str:
-    """Fill the card template; `aligned` maps track ID to LRCLIB ID to alignment."""
-    offs, n_lines = [], 0
-    for r in rows:
-        n_lines += len(r["lines"])
-        res = aligned.get(r["spotify_track_id"], {}).get(r["lrclib_id"])
-        if res:
-            offs += [
-                a - l["start"]
-                for l, a in zip(r["lines"], res["aligned"])
-                if a is not None
-            ]
-    abs_offs = [abs(o) for o in offs] or [float("nan")]
-
-    pct = lambda x: f"{x:.1%}" if n_lines else "n/a"
+def render(rows: list[dict], reviewed: int, audio: str | None = None) -> str:
+    """Fill the card template for one audio variant."""
     page = files(__package__).joinpath("templates/dataset_card.md").read_text()
     return Template(page).substitute(
         **audio_parts(audio),
         tracks=len(rows),
-        lines=n_lines,
+        lines=sum(len(r["lines"]) for r in rows),
         hours=f"{sum(r['duration_ms'] for r in rows) / 3.6e6:.1f}",
         reviewed=reviewed,
         rejected=reviewed - len(rows),
         early_s=GOOD.early_s,
         late_s=GOOD.late_s,
-        baseline_good=pct(sum(GOOD.ok(o) for o in offs) / max(n_lines, 1)),
-        baseline_coverage=pct(len(offs) / max(n_lines, 1)),
-        baseline_median=f"{statistics.median(abs_offs):.2f}",
-        baseline_mae=f"{statistics.mean(abs_offs):.2f}",
     )
 
 

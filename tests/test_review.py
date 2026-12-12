@@ -1,36 +1,18 @@
 import pytest
 from conftest import TID
 
-from lrc_bench import decisions, review, store
+from lrc_bench import decisions, review
 
 
-def test_payload_orders_by_alignment_and_reports_status(data):
+def test_payload_lists_versions_and_reports_status(data):
     d, audio = data
-    store.write(
-        d / store.ALIGNMENTS,
-        [
-            {
-                "track_id": TID,
-                "candidates": [
-                    {"lrclib_id": 1, "aligned": [1.8, 2.8], "score": 0.3},  # 0.8s early
-                    {"lrclib_id": 2, "aligned": [1.35, 2.3], "score": 0.3},
-                ],
-            }
-        ],
-    )
     (t,) = review.payload(d, audio)  # the track without candidates is left out
-    assert [v["id"] for v in t["versions"]] == [2, 1]
-    assert [v["good"] for v in t["versions"]] == [1.0, 0.0]
+    assert [v["id"] for v in t["versions"]] == [1, 2]
+    assert t["versions"][0]["lines"][0] == [1.0, "one"]
     assert t["status"] == "undecided"
 
     decisions.record(d, TID, None)
     assert review.payload(d, audio)[0]["status"] == "rejected"
-
-
-def test_payload_works_without_alignments(data):
-    (t,) = review.payload(*data)
-    assert [v["good"] for v in t["versions"]] == [None, None]
-    assert t["versions"][0]["lines"][0] == [1.0, "one", None]
 
 
 def test_payload_reports_bad_versions(data):

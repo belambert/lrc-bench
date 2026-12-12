@@ -1,4 +1,4 @@
-"""Command line: tracks → match → record → align → review → build → separate → push."""
+"""Command line: tracks → match → record → review → build → separate → push."""
 
 import logging
 from pathlib import Path
@@ -7,7 +7,7 @@ from typing import Annotated
 import typer
 
 from . import dataset, pipeline, review
-from .align import SEPARATORS
+from .separate import SEPARATORS
 from .store import DATASET
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
@@ -53,17 +53,6 @@ def record(
         f"recorded {ok}, failed {len(failed)}"
         + (f": {' '.join(failed)}" if failed else "")
     )
-
-
-@app.command()
-def align(
-    data: Data = DATA,
-    audio: Audio = AUDIO,
-    device: Device = "auto",
-) -> None:
-    """Force-align every candidate's lyrics to its recording, as a hint for review."""
-    n, missing = pipeline.align(data, audio, device)
-    typer.echo(f"aligned {n} tracks; {missing} still lack audio")
 
 
 @app.command("review")

@@ -22,9 +22,9 @@ in the audio.
 
     Spotify playlist ──► tracks ──► LRCLIB candidates ──► spt-dl recording
                                                                │
-          dataset ◄── build ◄── review by ear ◄── forced alignment (a hint)
-             │
-             └──► separate (Demucs vocals) ──► push, with or without audio
+                         dataset ◄── build ◄── review by ear ◄─┘
+                            │
+                            └──► separate (Demucs vocals) ──► push, with or without audio
 
 1. **tracks**: reads the playlist from Spotify's public embed page (no API
    keys). This gives each track's ID, title, artists, and exact duration in ms.
@@ -41,32 +41,25 @@ in the audio.
 3. **record**: records each track that has a candidate with
    [spt-dl](https://github.com/belambert/spt-dl). It runs in real time on
    macOS and takes over the audio output while it plays.
-4. **align** (optional): separates vocals with Demucs (`htdemucs`), then
-   force-aligns each candidate's lyric text with torchaudio's multilingual MMS
-   aligner (text romanized with uroman). The aligner sees only the words, never
-   the LRC timestamps, so its line starts are an independent hint. It is not a
-   verdict: it loses its place in sparse or held vocals, so correct LRCs often
-   have runs of lines far off. Results go to `alignments.jsonl`, and the step
-   resumes where it left off.
-5. **review**: a local page for listening to each recording with its LRCLIB
+4. **review**: a local page for listening to each recording with its LRCLIB
    timings. A track with one version gets **Good** or **Not good**; a track
    with several gets **Use this version** or **None are good**, and versions
    can be marked **Not good** along the way to narrow the choice. Decisions are
    appended to `decisions.jsonl` and marks to `marks.jsonl`; in both, the
    latest entry wins. Marks don't affect the dataset.
-6. **build**: combines every playlist's accepted versions under `data/` into
+5. **build**: combines every playlist's accepted versions under `data/` into
    `data/dataset.jsonl`. A track reviewed in several playlists keeps its most
    recent decision. It also renders the dataset card, `data/README.md`, from
    the template in `src/lrc_bench/templates/dataset_card.md`, filling in the counts
-   and the MMS baseline score so they always match the data, plus a variant
-   for each kind of embedded audio.
-7. **separate** (optional): extracts the vocals stem of every dataset track
+   so they always match the data, plus a variant for each kind of embedded
+   audio.
+6. **separate** (optional): extracts the vocals stem of every dataset track
    with a Demucs model, `htdemucs` or `htdemucs_ft` (a fine-tuned bag of four,
    of which only the vocals model runs), into
    `.cache/vocals/<model>/<track-id>.flac` as 16-bit, 44.1 kHz stereo. The
    stems keep the recording's length and start, so the timings apply
    unchanged. It skips stems that already exist.
-8. **push**: uploads `data/dataset.jsonl` and the card to the Hub, replacing
+7. **push**: uploads `data/dataset.jsonl` and the card to the Hub, replacing
    what's there, as a private dataset by default. With `--with-audio` it also
    embeds each track's recording, and with `--vocals <model>` that model's
    vocals stems instead; each uses its own card variant
@@ -80,9 +73,9 @@ in the audio.
     uv sync --all-extras
 
 The extras split the work by machine: `record` (spt-dl, macOS only), `verify`
-(torch, Demucs, MMS; cpu, mps, or cuda), and `hub` (datasets). On a Linux GPU
+(torch, Demucs; cpu, mps, or cuda), and `hub` (datasets). On a Linux GPU
 box that reads a synced audio cache, `uv sync --extra verify --extra hub` is
-enough. The first `align` run downloads about 1.3 GB of model weights.
+enough. The first `separate` run downloads the Demucs model weights.
 
 Log in to the Hub before pushing:
 
@@ -93,7 +86,6 @@ Log in to the Hub before pushing:
     uv run lrc-bench tracks "https://open.spotify.com/playlist/<id>"
     uv run lrc-bench match
     uv run lrc-bench record
-    uv run lrc-bench align
     uv run lrc-bench review
     uv run lrc-bench build
     uv run lrc-bench push blambert/lrc-bench
@@ -124,15 +116,10 @@ contain copyrighted lyrics. To rebuild a reviewed playlist elsewhere, run
 `review` starts a server on `127.0.0.1:8765` and opens it in the browser. It
 plays the recordings from the local cache and saves decisions to the data
 directory, so nothing leaves the machine. Any recorded track with candidates
-can be reviewed, aligned or not; reload the page to pick up new recordings.
+can be reviewed; reload the page to pick up new recordings.
 
 - The blue highlight follows the line the LRC says is being sung. If it changes
   as each line starts, the timing is good.
-- The yellow bar marks the line the aligner heard, and each line shows its
-  offset from the aligned start. The window is lopsided, since a line shown
-  a little early reads fine but one shown late reads wrong: green is up to
-  0.5s early or 0.1s late (the aligner's own jitter), orange is earlier than
-  that, and red is later. Versions are ordered by their share of green lines.
 - Each version shows how its timings differ from the version shown: lines are
   paired by text, ignoring case and punctuation, and it lists the median
   start-time difference and how many lines pair up. Near-copies read as
@@ -202,9 +189,9 @@ match.py      which LRCLIB records match a Spotify track
 lrc.py        LRC parsing
 store.py      a playlist's data directory: JSONL files and readers
 decisions.py  review decisions and marks (append-only logs)
-pipeline.py   collection stages: tracks, match, record, align, separate
-align.py      Demucs separation and MMS forced alignment (needs torch)
-metrics.py    scores aligned starts against the LRC's timings
+pipeline.py   collection stages: tracks, match, record, separate
+separate.py   Demucs vocal separation (needs torch)
+metrics.py    the benchmark's lopsided scoring window
 review.py     the local review server
 dataset.py    build the dataset and push it to the Hub
 card.py       render the dataset card
