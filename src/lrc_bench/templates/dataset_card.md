@@ -44,15 +44,12 @@ its lyric lines, predict when each line starts.
 For each line, a system predicts a start time in seconds from the start of the
 Spotify recording. Let *d* = predicted start − reference start.
 
-- **Primary metric:** the share of all reference lines with
-  −$late_s s ≤ *d* ≤ +$early_s s. Lines a system doesn't predict count as misses.
-- **Secondary:** the median and mean of |*d*| over predicted lines.
+Report the median and mean of |*d*| over predicted lines, and the share of
+reference lines predicted.
 
-The window is lopsided on purpose. The references are display times a listener
-accepted, and a line shown slightly before it's sung reads fine while one shown
-late reads wrong, so the accepted timestamps tend to sit a little ahead of the
-sung onset. A prediction a few tenths of a second after the reference is
-expected; one before it is not.
+The references are display times a listener accepted, and a line shown
+slightly before it's sung reads fine, so the accepted timestamps tend to sit a
+little ahead of the sung onset.
 
 ## Data Fields
 

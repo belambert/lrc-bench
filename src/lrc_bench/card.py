@@ -3,7 +3,6 @@
 from importlib.resources import files
 from string import Template
 
-from .metrics import GOOD
 from .separate import SEPARATORS
 
 # card variants by what the `audio` column holds: None (no audio), the mix, or a
@@ -60,8 +59,6 @@ def render(rows: list[dict], reviewed: int, audio: str | None = None) -> str:
         hours=f"{sum(r['duration_ms'] for r in rows) / 3.6e6:.1f}",
         reviewed=reviewed,
         rejected=reviewed - len(rows),
-        early_s=GOOD.early_s,
-        late_s=GOOD.late_s,
     )
 
 
