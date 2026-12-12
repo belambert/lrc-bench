@@ -191,7 +191,6 @@ store.py      a playlist's data directory: JSONL files and readers
 decisions.py  review decisions and marks (append-only logs)
 pipeline.py   collection stages: tracks, match, record, separate
 separate.py   Demucs vocal separation (needs torch)
-metrics.py    the benchmark's lopsided scoring window
 review.py     the local review server
 dataset.py    build the dataset and push it to the Hub
 card.py       render the dataset card

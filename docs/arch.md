@@ -41,7 +41,6 @@ flowchart TD
         lrclib[lrclib.py<br/>search client]
         match[match.py<br/>candidate filter]
         lrc[lrc.py<br/>LRC parser]
-        metrics[metrics.py<br/>scoring window]
         separate[separate.py<br/>Demucs]
         card[card.py<br/>dataset card]
         decisions[decisions.py<br/>review logs]
@@ -58,7 +57,6 @@ flowchart TD
     review --> decisions & lrc & store
     dataset --> card & decisions & lrc & store
     dataset -.types.-> lrclib & spotify
-    card --> metrics
     card -.SEPARATORS.-> separate
 
     match --> lrclib & spotify
@@ -115,11 +113,10 @@ The standard library does the HTTP (`urllib`), the review server
 | `match.py`     | Pure filter: synced, not instrumental, normalized title and artist, duration within tol.  | none                                                        |
 | `lrc.py`       | Pure parser: stamps to `Line(start, end, text)`; blank lines end the previous line.       | none                                                        |
 | `separate.py`  | `Separator` (Demucs vocals) and the list of supported models.                             | model weights                                               |
-| `metrics.py`   | The benchmark's lopsided scoring `Window`, shown on the dataset card.                     | none                                                        |
 | `decisions.py` | Append-only decision and mark logs; latest entry wins.                                    | `decisions.jsonl`, `marks.jsonl`                            |
 | `review.py`    | Threaded localhost HTTP server, JSON API, ranged FLAC streaming.                          | reads everything, appends decisions/marks                   |
 | `dataset.py`   | Merges playlists into `dataset.jsonl`, writes card variants, pushes to the Hub.           | `dataset.jsonl`, `README*.md`, Hub                          |
-| `card.py`      | Fills `dataset_card.md` with counts and the scoring window, per audio variant.            | none                                                        |
+| `card.py`      | Fills `dataset_card.md` with counts, per audio variant.                                   | none                                                        |
 | `store.py`     | File names, JSONL read/write/append, playlist discovery, `settled()` mtime check.         | filesystem                                                  |
 
 ## Classes
@@ -149,18 +146,13 @@ classDiagram
         +float end
         +str text
     }
-    class Window {
-        <<frozen>>
-        +float early_s = 0.5
-        +float late_s = 0.1
-        +ok(off) bool
-    }
     class Separator {
         +str device
         +model
         +int sr
         +vocals(path) Tensor
     }
+
     Record ..> Line : lrc.parse(synced)
     Track "1" --> "0..6" Record : match.candidates
 ```
