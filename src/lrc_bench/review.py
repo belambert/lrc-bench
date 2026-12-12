@@ -14,8 +14,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from . import decisions, lrc
-from .metrics import GOOD, metrics
-from .store import CANDIDATES, alignments, read, settled
+from .store import CANDIDATES, read, settled
 
 _AUDIO = re.compile(r"/audio/([A-Za-z0-9]{22})\.flac")
 _RANGE = re.compile(r"bytes=(\d*)-(\d*)")
@@ -32,9 +31,8 @@ def serve(data: Path, audio: Path, port: int = 8765, open_browser: bool = True) 
             if path == "/":
                 self.send(page, "text/html; charset=utf-8")
             elif path == "/api/tracks":
-                # rebuilt per request so new recordings and alignments show on reload
-                window = {"early": GOOD.early_s, "late": GOOD.late_s}
-                self.send_json({"window": window, "tracks": payload(data, audio)})
+                # rebuilt per request so new recordings show on reload
+                self.send_json({"tracks": payload(data, audio)})
             elif m := _AUDIO.fullmatch(path):
                 self.send_file(audio / f"{m.group(1)}.flac")
             else:
@@ -115,8 +113,7 @@ def serve(data: Path, audio: Path, port: int = 8765, open_browser: bool = True) 
 
 
 def payload(data: Path, audio: Path) -> list[dict]:
-    """Every recorded track with candidates, its versions, alignment hints, and status."""
-    aligned = alignments(data)
+    """Every recorded track with candidates, its versions, and status."""
     dec, bad = decisions.latest(data), decisions.bad_versions(data)
     out = []
     for r in read(data / CANDIDATES):
@@ -125,12 +122,9 @@ def payload(data: Path, audio: Path) -> list[dict]:
             continue
         dur = t["duration_ms"] / 1000
         versions = [
-            version(c, dur, aligned.get(t["id"], {}).get(c["id"]))
-            | {"bad": c["id"] in bad.get(t["id"], set())}
+            version(c, dur) | {"bad": c["id"] in bad.get(t["id"], set())}
             for c in r["candidates"]
         ]
-        # best aligner agreement first; unaligned versions keep LRCLIB's order
-        versions.sort(key=lambda v: -(v["good"] or 0))
         d = dec.get(t["id"])
         out.append(
             {
@@ -149,15 +143,12 @@ def payload(data: Path, audio: Path) -> list[dict]:
     return out
 
 
-def version(c: dict, duration: float, res: dict | None) -> dict:
+def version(c: dict, duration: float) -> dict:
     lines = lrc.parse(c["synced"], duration)
-    starts = res["aligned"] if res else [None] * len(lines)
-    m = metrics(lines, starts, res["score"]) if res else None
     return {
         "id": c["id"],
         "album": c["album_name"],
-        "good": m.frac_within if m else None,
-        "lines": [[l.start, l.text, s] for l, s in zip(lines, starts)],
+        "lines": [[l.start, l.text] for l in lines],
     }
 
 

@@ -5,12 +5,7 @@ import time
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
-TRACKS, CANDIDATES, ALIGNMENTS, DATASET = (
-    "tracks.jsonl",
-    "candidates.jsonl",
-    "alignments.jsonl",
-    "dataset.jsonl",
-)
+TRACKS, CANDIDATES, DATASET = "tracks.jsonl", "candidates.jsonl", "dataset.jsonl"
 
 
 def playlists(root: Path) -> list[Path]:
@@ -18,16 +13,6 @@ def playlists(root: Path) -> list[Path]:
     if (root / CANDIDATES).exists():
         return [root]
     return sorted(p for p in root.iterdir() if (p / CANDIDATES).exists())
-
-
-def alignments(data: Path) -> dict[str, dict[int, dict]]:
-    """Map track ID to LRCLIB ID to that candidate's alignment, if aligned."""
-    path = data / ALIGNMENTS
-    if not path.exists():
-        return {}
-    return {
-        a["track_id"]: {c["lrclib_id"]: c for c in a["candidates"]} for a in read(path)
-    }
 
 
 def settled(path: Path, quiet_s: float = 60.0) -> bool:

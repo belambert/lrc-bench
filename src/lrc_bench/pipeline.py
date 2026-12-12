@@ -5,10 +5,9 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
-from . import lrc, lrclib, match, spotify
-from .lrclib import Record
+from . import lrclib, match, spotify
 from .spotify import Track
-from .store import ALIGNMENTS, CANDIDATES, DATASET, TRACKS, append, read, settled, write
+from .store import CANDIDATES, DATASET, TRACKS, append, read, write
 
 log = logging.getLogger("lrc_bench")
 
@@ -76,41 +75,11 @@ def record(
     return ok, failed
 
 
-def align(data: Path, audio: Path, device: str) -> tuple[int, int]:
-    """Align every candidate of each recorded track; returns (aligned now, missing audio)."""
-    from .align import Aligner
-
-    out = data / ALIGNMENTS
-    done = {r["track_id"] for r in read(out)} if out.exists() else set()
-    todo = [
-        r
-        for r in read(data / CANDIDATES)
-        if r["candidates"] and r["track"]["id"] not in done
-    ]
-    have = [r for r in todo if settled(audio / f"{r['track']['id']}.flac")]
-    if not have:
-        return 0, len(todo)
-
-    al = Aligner(device)
-    for n, r in enumerate(have, 1):
-        t = Track(**r["track"])
-        wav = al.vocals(audio / f"{t.id}.flac")
-        res = []
-        for c in map(lambda d: Record(**d), r["candidates"]):
-            starts, score = al.align(
-                wav, lrc.parse(c.synced or "", t.duration_ms / 1000)
-            )
-            res.append({"lrclib_id": c.id, "aligned": starts, "score": score})
-        append(out, {"track_id": t.id, "candidates": res})
-        log.info("[%d/%d] aligned %s", n, len(have), t.title)
-    return len(have), len(todo) - len(have)
-
-
 def separate(data: Path, audio: Path, out: Path, model: str, device: str) -> int:
     """Write the vocals stem of each dataset track's recording to out; returns how many new."""
     import soundfile as sf
 
-    from .align import Separator
+    from .separate import Separator
 
     todo = [
         r["spotify_track_id"]
